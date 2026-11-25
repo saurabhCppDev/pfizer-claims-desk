@@ -2,7 +2,7 @@
    Status is never colour alone: every badge has an icon and a word. Light and dark via tokens. */
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --bg: #f6f8fb; --surface: #ffffff; --surface-2: #f1f5f9; --surface-3: #e9eef5;
@@ -17,19 +17,9 @@
   --row: 36px; --gap: 8px; --pad: 12px;
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0b1120; --surface: #111827; --surface-2: #172033; --surface-3: #1e293b;
-    --ink: #e5e9f0; --ink-2: #cbd5e1; --muted: #94a3b8; --line: #243145; --line-2: #33435b;
-    --primary: #e5e9f0; --on-primary: #0b1120; --accent: #93c5fd; --select: #16233c; --focus: #60a5fa;
-    --ok: #4ade80; --ok-bg: #0b2416; --ok-line: #1f5a35;
-    --bad: #f87171; --bad-bg: #2a1214; --bad-line: #6b2226;
-    --warn: #fbbf24; --warn-bg: #2a2007; --warn-line: #6b4f12;
-    --info: #93c5fd; --info-bg: #0d1b33; --info-line: #24467a;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .4);
-  }
-}
+/* Two themes only. index.html sets data-theme before first paint (saved choice, else the system's). */
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #0b1120; --surface: #111827; --surface-2: #172033; --surface-3: #1e293b;
   --ink: #e5e9f0; --ink-2: #cbd5e1; --muted: #94a3b8; --line: #243145; --line-2: #33435b;
   --primary: #e5e9f0; --on-primary: #0b1120; --accent: #93c5fd; --select: #16233c; --focus: #60a5fa;

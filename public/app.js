@@ -66,13 +66,15 @@ async function loadHealth() {
     + chip("", h.versions.code, `Code version ${h.versions.code} · prompt ${h.versions.prompt} · rules ${h.versions.rules} · data ${h.versions.data}`);
 }
 
-const THEMES = [["auto", "auto", "follow the system"], ["light", "sun", "light"], ["dark", "moon", "dark"]];
-function applyTheme(name) {
-  const t = THEMES.find((x) => x[0] === name) || THEMES[0];
-  if (t[0] === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t[0];
-  $("#theme").innerHTML = icon(t[1]);
-  $("#theme").setAttribute("aria-label", `Theme: ${t[2]}. Click to change.`);
-  store.set("theme", t[0]);
+/* Two themes, light and dark. The page starts in the saved choice (set before first paint by the script in
+   index.html's head), or the system's if none is saved. The button shows what a click switches to. */
+function applyTheme(name, save = false) {
+  const t = name === "dark" ? "dark" : "light", next = t === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = t;
+  $("#theme").innerHTML = icon(t === "dark" ? "sun" : "moon");
+  $("#theme").setAttribute("aria-label", `Switch to ${next} mode`);
+  $("#theme").title = `Switch to ${next} mode`;
+  if (save) store.set("theme", t);
 }
 
 /* ---------- queues */
@@ -565,14 +567,13 @@ document.addEventListener("keydown", (e) => {
 });
 
 $("#theme").addEventListener("click", () => {
-  const cur = store.get("theme") || "auto";
-  applyTheme(THEMES[(THEMES.findIndex((t) => t[0] === cur) + 1) % THEMES.length][0]);
+  applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
 });
 $("#help").addEventListener("click", () => $("#keys").showModal());
 window.addEventListener("hashchange", route);
 
 /* ---------- start */
-applyTheme(store.get("theme") || "auto");
+applyTheme(document.documentElement.dataset.theme);
 loadHealth();
 setView("pending");
 route();
