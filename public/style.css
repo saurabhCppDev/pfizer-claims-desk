@@ -50,7 +50,7 @@ button { cursor: pointer; }
 .topbar { height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 16px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand .mark { width: 30px; height: 30px; border-radius: 8px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; }
-.brand b { display: block; font-size: 15px; letter-spacing: -.01em; }
+.brand b { display: block; font-size: 15px; letter-spacing: -.01em; white-space: nowrap; }
 .brand span { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .search { flex: 1; max-width: 460px; margin-left: 12px; position: relative; }
 .search .icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
@@ -66,7 +66,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border: 1px s
 .icon-btn:hover { background: var(--surface-2); }
 
 /* ---------- two panes */
-.app { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; height: calc(100vh - 56px); }
+.app { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; height: calc(100vh - 56px); height: calc(100dvh - 56px); }
 .queue { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-right: 1px solid var(--line); }
 .tabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); }
 .tab { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; height: 36px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 500; }
@@ -105,7 +105,7 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border: 1px s
 .neutral-c { color: var(--ink-2); background: var(--surface-2); border-color: var(--line); }
 
 /* ---------- detail pane */
-.detail { overflow: auto; min-width: 0; position: relative; display: flex; flex-direction: column; }
+.detail { overflow: auto; min-width: 0; position: relative; display: flex; flex-direction: column; scroll-padding-bottom: 96px; }
 .detail:focus { outline: none; }
 .pane { padding: 20px 24px 0; max-width: 1080px; width: 100%; }
 .back { display: none; }
@@ -169,8 +169,13 @@ table.grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: var(--radius-sm); overflow: hidden; }
 .seg button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 0; border-right: 1px solid var(--line-2); background: var(--surface); color: var(--ink-2); font-weight: 500; }
 .seg button:last-child { border-right: 0; }
-.seg button[aria-pressed="true"].d-approve { background: var(--ok-bg); color: var(--ok); }
-.seg button[aria-pressed="true"].d-reject { background: var(--bad-bg); color: var(--bad); }
+.seg button[aria-pressed="true"].d-approve,
+.seg button[aria-pressed="true"].d-sell_first,
+.seg button[aria-pressed="true"].d-return,
+.seg button[aria-pressed="true"].d-reallocate,
+.seg button[aria-pressed="true"].d-picked { background: var(--ok-bg); color: var(--ok); }
+.seg button[aria-pressed="true"].d-reject,
+.seg button[aria-pressed="true"].d-cannot { background: var(--bad-bg); color: var(--bad); }
 .seg button[aria-pressed="true"].d-hold, .seg button[aria-pressed="true"].d-ask_stockist { background: var(--warn-bg); color: var(--warn); }
 .seg kbd { font-size: 10px; }
 .field { display: flex; flex-direction: column; gap: 3px; min-width: 160px; }
@@ -187,7 +192,8 @@ table.grid { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 /* empty, loading, toast */
 .empty { margin: auto; text-align: center; color: var(--muted); padding: 48px 24px; max-width: 420px; }
 .empty .icon { width: 36px; height: 36px; color: var(--line-2); margin-bottom: 8px; }
-.empty h2 { color: var(--ink); font-size: 16px; margin: 0 0 6px; }
+.empty h1 { color: var(--ink); font-size: 18px; letter-spacing: -.01em; margin: 0 0 4px; }
+.empty h2 { color: var(--ink-2); font-size: 15px; margin: 0 0 6px; }
 .skel { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .toast { position: fixed; right: 16px; bottom: 16px; z-index: 20; display: grid; gap: 8px; }
@@ -209,7 +215,7 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; }
   .search { margin-left: 0; }
   .search input { font-size: 16px; }
   .search kbd { display: none; }
-  .app { grid-template-columns: 1fr; height: calc(100vh - 56px); }
+  .app { grid-template-columns: 1fr; height: calc(100vh - 56px); height: calc(100dvh - 56px); }
   .detail { display: none; }
   body.show-detail .queue { display: none; }
   body.show-detail .detail { display: flex; }
@@ -241,3 +247,21 @@ li.empty { list-style: none; }
 .method { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
 .method .icon { width: 14px; height: 14px; margin-top: 2px; }
 .bad-t { color: var(--bad); font-weight: 600; } .warn-t { color: var(--warn); font-weight: 600; }
+
+/* ---------- small screens and short windows */
+@media (max-width: 600px) {           /* the full name on two short lines, so the search box keeps its room */
+  .brand { flex-shrink: 0; }
+  .brand b { white-space: normal; width: 8em; font-size: 13px; line-height: 1.15; }
+}
+.noscript { margin: 40px auto; max-width: 520px; padding: 14px 16px; border: 1px solid var(--warn-line); border-radius: var(--radius); background: var(--warn-bg); color: var(--ink); }
+@media (max-width: 400px) {
+  .desks { gap: 3px; }
+  .desk { flex-direction: column; gap: 1px; height: 46px; font-size: 11px; line-height: 1.15; padding: 0 2px; }
+  .desk .icon { width: 15px; height: 15px; }
+  .toolbar { padding: 8px; }
+}
+@media (max-height: 620px) {
+  .actionbar { padding: 8px 12px; }
+  .actionbar .inner { gap: 6px; }
+  .empty { padding: 24px 16px; }
+}

@@ -3,19 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Channel Desk</title>
+<title>Channel desk · Project Sankalp</title>
 <meta name="description" content="Checks stockist claims before a credit note is raised, and shows where stock, allocation and schemes lose money.">
+<meta name="theme-color" content="#0b1120">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%230f172a'/%3E%3Cpath d='M12 4 6 6.6v4.6c0 3.9 2.5 6.7 6 8 3.5-1.3 6-4.1 6-8V6.6z' fill='none' stroke='%23e5e9f0' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='m9.4 11.8 1.8 1.8 3.4-3.6' fill='none' stroke='%23e5e9f0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/style.css">
 <script>/* light or dark before first paint: the saved choice, else dark */
 document.documentElement.dataset.theme = "dark";
-try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}
+try {
+  if (localStorage.getItem("theme") === "light") {
+    document.documentElement.dataset.theme = "light";
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", "#f6f8fb");
+  }
+} catch (e) {}
 </script>
 </head>
 <body>
 <a class="skip" href="#detail">Skip to the claim</a>
+<noscript><p class="noscript">The desk needs JavaScript. Turn it on in your browser and reload the page.</p></noscript>
 
 <!-- Icons: simple stroke icons drawn for this page (no emoji, no icon font). -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -44,11 +52,11 @@ try { if (localStorage.getItem("theme") === "light") document.documentElement.da
 <header class="topbar">
   <div class="brand">
     <div class="mark" aria-hidden="true"><svg class="icon lg"><use href="#i-shield"/></svg></div>
-    <div><b>Channel desk</b><span id="who">Commercial Finance · pilot on extract data</span></div>
+    <div><b>Channel desk · Project Sankalp</b><span id="who">Commercial Finance · pilot on extract data</span></div>
   </div>
   <form class="search" id="search" role="search">
     <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-    <input id="q" autocomplete="off" spellcheck="false" placeholder="Claim, email, C&F, SKU or month: CLM-2510-00923, CF-E01, PFL1002" aria-label="Find a claim, email, C&F, SKU or month">
+    <input id="q" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Claim, email, C&F, SKU or month: CLM-2510-00923, CF-E01, PFL1002" aria-label="Find a claim, email, C&F, SKU or month">
     <kbd aria-hidden="true">/</kbd>
   </form>
   <div class="chips" id="health" aria-label="System status"></div>
@@ -67,6 +75,7 @@ try { if (localStorage.getItem("theme") === "light") document.documentElement.da
   <main class="detail" id="detail" tabindex="-1">
     <div class="empty">
       <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>
+      <h1>Channel desk · Project Sankalp</h1>
       <h2>Pick a claim to check</h2>
       <p>The queue on the left shows the tool's verdict for every pending claim, riskiest first. Press <kbd>J</kbd> / <kbd>K</kbd> to move through it.</p>
     </div>

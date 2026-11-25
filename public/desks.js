@@ -123,6 +123,7 @@ async function openCnf(cnf) {
   const { ok, body: r, rid } = await api(`/api/stock/${encodeURIComponent(cnf)}`);
   if (!ok) return errorView(r.error || "Couldn't load this C&F.", r.error_id || rid);
   const t = r.totals, hist = r.fefo.history || [];
+  setTitle(`${r.cnf_code} · ${r.city}`);
   const e01 = r.cnf_code === "CF-E01";
   let html = `<div class="pane">${back()}<div class="head"><div><h1>${esc(r.cnf_code)} · ${esc(r.city)}</h1>`
     + `<div class="meta">${esc(r.region)} region · stock on ${esc(r.as_of)} · ${t.batches} batches of ${t.skus} SKUs · cnf_stock_snapshot.csv</div></div>`
@@ -240,8 +241,9 @@ async function openSchemes() {
   const n = await network();
   if (n.error) return errorView(n.error);
   const s = n.schemes, q1 = s.expiry.find((e) => e.quarter === "FY27Q1");
+  const q1pct = q1 && q1.pct != null ? (q1.pct * 100).toFixed(2) + "%" : "";
   detail(`<div class="pane">${back()}<div class="head"><div><h1 class="text">Schemes: free goods and the expiry they cause</h1><div class="meta">For Arjun Sethi and the CFO, before each scheme is approved</div></div></div>`
-    + `<div class="kpis">${kpi("Expiry claims, Q1 FY27", pct(q1 && q1.pct, 2), "of primary · target 1%", "alert")}${kpi("From scheme stock", (q1 ? q1.scheme_pp.toFixed(2) : "–") + " pp", "of that 2.75%", "list")}${kpi("Free goods above cap", lakh(s.foc_excess_last_4q), "last 4 quarters (§4.4)", "reject")}</div>`
+    + `<div class="kpis">${kpi("Expiry claims, Q1 FY27", pct(q1 && q1.pct, 2), "of primary · target 1%", "alert")}${kpi("From scheme stock", (q1 ? q1.scheme_pp.toFixed(2) : "–") + " pp", q1pct ? `of that ${q1pct}` : "of the quarter's expiry claims", "list")}${kpi("Free goods above cap", lakh(s.foc_excess_last_4q), "last 4 quarters (§4.4)", "reject")}</div>`
     + `<div class="section-title">${icon("list")}By quarter</div><div class="table-wrap"><table class="grid"><thead><tr><th>Quarter</th><th class="num">Free goods % of primary</th><th class="num">Above 3% cap</th><th class="num">Expiry claims % of primary</th><th class="num">from scheme stock</th><th class="num">off scheme</th></tr></thead><tbody>`
     + s.quarters.map((q) => { const e = s.expiry.find((x) => x.quarter === q.quarter) || {};
       return `<tr><td class="mono">${esc(q.quarter)}</td><td class="num ${q.status === "over" ? "bad-t" : ""}">${pct(q.pct, 2)}</td><td class="num">${q.excess ? lakh(q.excess) : "–"}</td><td class="num">${pct(e.pct, 2)}</td><td class="num">${e.scheme_pp != null ? e.scheme_pp.toFixed(2) + " pp" : "–"}</td><td class="num">${e.off_scheme_pp != null ? e.off_scheme_pp.toFixed(2) + " pp" : "–"}</td></tr>`; }).join("")
@@ -260,6 +262,7 @@ async function openSku(sku) {
   if (n.error) return errorView(n.error);
   const k = n.schemes.skus.find((x) => x.sku_code === sku);
   if (!k) return errorView(`No SKU ${sku} in sku_master.csv.`);
+  setTitle(sku);
   const warn = n.schemes.cover_warnings.filter((w) => w.sku_code === sku);
   const higher = k.rate_on_scheme != null && k.rate_off_scheme != null && k.rate_on_scheme > k.rate_off_scheme;
   detail(`<div class="pane">${back()}<div class="head"><div><h1>${esc(sku)}</h1><div class="meta">${esc(k.product)} · ${k.shelf_life_months}-month shelf life · sku_master.csv</div></div></div>`
@@ -330,6 +333,7 @@ async function openMonth(m) {
   detail(skeleton());
   const r = await monthRun(m);
   if (r.error) return errorView(r.error);
+  setTitle(m);
   const o = (name) => r.by_outcome[name] || { claims: 0, value: 0 };
   detail(`<div class="pane">${back()}<div class="head"><div><h1>${esc(m)}</h1><div class="meta">${r.claims} claims logged · checked by the claims graph in ${r.seconds} s · 0 model calls</div></div></div>`
     + `<div class="kpis">${kpi("Would have stopped", lakh(r.would_have_stopped.value), `${r.would_have_stopped.claims} credited claims`, "reject")}${kpi("To a person", lakh(r.would_have_sent_to_a_person.value), `${r.would_have_sent_to_a_person.claims} credited claims`, "person")}`
@@ -349,9 +353,15 @@ function deskEmpty(desk) {
   return `<div class="empty">${icon("list")}<h2>${t[0]}</h2><p>${t[1]}</p><p><a class="btn sm" href="${desk === "money" ? "#money" : desk === "schemes" ? "#schemes" : "#allocation"}">${desk === "money" ? "CFO summary" : desk === "schemes" ? "Scheme summary" : "Allocation shares"}</a></p></div>`;
 }
 
+function openCnfs() {
+  setView("cnfs");
+  document.body.classList.remove("show-detail");
+  detail(deskEmpty("stock"));
+}
+
 function deskRoute(kind, id) {
   const p = id.split("/");
-  if (kind === "stock") return openCnf(id);
+  if (kind === "stock") return id ? openCnf(id) : openCnfs();
   if (kind === "action") return openAction(p[0], p[1], p[2], p[3] || "");
   if (kind === "returns") return openReturns();
   if (kind === "allocation") return openAllocation();

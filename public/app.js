@@ -15,6 +15,8 @@ const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode: fine */ } },
 };
+const TITLE = "Channel desk · Project Sankalp";
+const setTitle = (t) => { document.title = t ? `${t} · Channel desk` : TITLE; };
 
 const OUTCOMES = {
   "Recommend reject": { c: "bad-c", i: "reject", short: "Reject", rank: 0 },
@@ -33,7 +35,7 @@ const outcome = (o) => OUTCOMES[o] || { c: "neutral-c", i: "alert", short: o || 
 const badge = (o, short = true) => { const x = outcome(o); return `<span class="badge ${x.c}">${icon(x.i)}${esc(short ? x.short : o)}</span>`; };
 
 const state = { desk: DESKS[store.get("desk")] ? store.get("desk") : "claims", view: "pending", filter: "all", region: "all",
-                sort: store.get("sort") || "risk", data: {}, strips: {}, lastPasted: null };
+                sort: ["risk", "value", "newest"].includes(store.get("sort")) ? store.get("sort") : "risk", data: {}, strips: {}, lastPasted: null };
 const isDeskView = (v) => VIEW_DESK[v] && VIEW_DESK[v] !== "claims";
 
 /* ---------- talking to the API */
@@ -73,6 +75,8 @@ async function loadHealth() {
 function applyTheme(name, save = false) {
   const t = name === "light" ? "light" : "dark", next = t === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = t;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", t === "light" ? "#f6f8fb" : "#0b1120");
   $("#theme").innerHTML = icon(t === "dark" ? "sun" : "moon");
   $("#theme").setAttribute("aria-label", `Switch to ${next} mode`);
   $("#theme").title = `Switch to ${next} mode`;
@@ -90,9 +94,10 @@ const LOADERS = {
 };
 
 async function load(view, force = false) {
-  if (state.data[view] && !force) return state.data[view];
+  const cached = state.data[view];
+  if (cached && !cached.failed && !force) return cached;
   const { ok, body } = await LOADERS[view]();
-  state.data[view] = ok ? (view === "decisions" ? body : body) : { error: body.error || "Couldn't load this list." };
+  state.data[view] = ok ? body : { error: body.error || "Couldn't load this list.", failed: true };
   updateCounts();
   return state.data[view];
 }
@@ -110,9 +115,9 @@ function updateCounts() {
 
 function renderTabs() {
   $("#desks").innerHTML = Object.entries(DESKS).map(([k, d]) =>
-    `<button class="desk" role="tab" data-desk="${k}" aria-selected="${k === state.desk}">${icon(d.icon)}${esc(d.label)}</button>`).join("");
+    `<button class="desk" role="tab" data-desk="${k}" aria-controls="tabs" aria-selected="${k === state.desk}">${icon(d.icon)}${esc(d.label)}</button>`).join("");
   $("#tabs").innerHTML = DESKS[state.desk].views.map(([v, label]) =>
-    `<button class="tab" role="tab" data-view="${v}" aria-selected="${v === state.view}">${esc(label)} <span class="count" id="c-${v}"></span></button>`).join("");
+    `<button class="tab" role="tab" data-view="${v}" aria-controls="list" aria-selected="${v === state.view}">${esc(label)} <span class="count" id="c-${v}"></span></button>`).join("");
   $("#who").textContent = DESKS[state.desk].who + " · pilot on extract data";
   updateCounts();
 }
@@ -199,7 +204,7 @@ function rowHtml(view, r) {
 
 async function renderList() {
   const view = state.view, list = $("#list");
-  if (!state.data[view]) {
+  if (!state.data[view] || state.data[view].failed) {
     list.innerHTML = Array.from({ length: 8 }, () => `<li class="row" aria-hidden="true"><span class="skel" style="width:64px;height:22px"></span><span class="skel" style="height:14px;width:70%"></span><span class="skel" style="height:14px;width:56px"></span></li>`).join("");
     list.setAttribute("aria-busy", "true");
     await load(view);
@@ -211,7 +216,8 @@ async function renderList() {
   if (!Array.isArray(rows)) { list.innerHTML = `<li class="empty"><h2>Couldn't load this list</h2><p>${esc((rows || {}).error)}</p></li>`; return; }
   if (!rows.length) {
     const msg = { pending: "No pending claims match this filter.", reviews: "Nothing is waiting for a person.", decisions: "No decisions yet. Open a review from any claim.", inbox: "The mailbox is empty.",
-      warning: "No batch below 70% shelf life in this region.", actions: "No stock decisions yet.", returns: "No stock qualifies for return.", cover: "No stockist above 2.5 months." }[view] || "Nothing to show.";
+      warning: "No batch below 70% shelf life in this region.", actions: "No stock decisions yet.", returns: "No stock qualifies for return.", cover: "No stockist above 2.5 months.",
+      cnfs: "No C&Fs in this snapshot.", skus: "No SKUs in the scheme file.", quarters: "No quarters to show yet.", pools: "No pools to show yet.", months: "No months to run." }[view] || "Nothing to show.";
     list.innerHTML = `<li class="empty">${icon("list")}<h2>All clear</h2><p>${msg}</p></li>`;
     return;
   }
@@ -305,6 +311,7 @@ async function openClaim(claimNo) {
   if (!r || !r.decision) return errorView((r && r.error) || "No answer from the server.", (r && r.error_id) || rid);
   if (!r.claim) return detail(`<div class="pane">${back()}${banner(r.decision)}${footer(r)}</div>`);
   const c = r.claim;
+  setTitle(c.claim_no);
   detail(`<div class="pane">${back()}<div class="head"><div><h1>${esc(c.claim_no)}</h1>`
     + `<div class="meta">Register claim · expiry_claims.csv row ${c.row} · ${esc(c.claim_type)} · ${num(c.qty)} packs of ${esc(c.sku_code)}</div></div></div>`
     + banner(r.decision) + claimFacts(c, r.decision.money)
@@ -323,6 +330,7 @@ async function openEmail(emailId, pasted) {
 
 function renderEmail(r, pasted) {
   const e = r.email, m = r.meta || {}, a = r.answer;
+  setTitle((e.subject || "Email").slice(0, 60));
   const emailLevel = new Set((r.email_checks || []).map((c) => c.check));
   const meta = m.cached ? `Read by ${esc(m.model)} on ${esc(m.parsed_at)} · cached, 0 model calls now`
     : `Read by ${esc(m.model)} · 1 model call · ${num((m.tokens || {}).total_tokens)} tokens · ${esc(m.seconds)} s`;
@@ -490,11 +498,15 @@ async function showSteps(btn) {
 }
 
 /* ---------- routing */
+const KIND_TITLES = { returns: "Return to the CDC", allocation: "Allocation shares", "stock-decisions": "Stock decisions", schemes: "Schemes",
+  cover: "Stockist cover", money: "Money", "inbox-summary": "Claims mailbox", decisions: "Decisions", paste: "Paste an email" };
+
 async function route() {
   const h = decodeURIComponent(location.hash.slice(1));
   const i = h.indexOf("/");
   const kind = i < 0 ? h : h.slice(0, i), id = i < 0 ? "" : h.slice(i + 1);
   document.body.classList.toggle("show-detail", Boolean(kind));
+  setTitle(KIND_TITLES[kind] || (kind === "pasted" ? "Pasted email" : ""));
   markCurrent();
   if (ROUTE_DESK[kind]) {
     if (ROUTE_DESK[kind] !== state.desk) setDesk(ROUTE_DESK[kind]);
@@ -508,11 +520,11 @@ async function route() {
   if (kind === "paste") return openPaste();
   if (kind === "pasted" && state.lastPasted) return openEmail(null, state.lastPasted);
   if (state.desk !== "claims") return detail(deskEmpty(state.desk));
-  detail(`<div class="empty">${icon("list")}<h2>Pick a claim to check</h2><p>The queue shows the tool's verdict for every pending claim, riskiest first. Press <kbd>J</kbd> / <kbd>K</kbd> to move through it, <kbd>?</kbd> for all shortcuts.</p></div>`);
+  detail(`<div class="empty">${icon("list")}<h1>Channel desk · Project Sankalp</h1><h2>Pick a claim to check</h2><p>The queue shows the tool's verdict for every pending claim, riskiest first. Press <kbd>J</kbd> / <kbd>K</kbd> to move through it, <kbd>?</kbd> for all shortcuts.</p></div>`);
 }
 
 function goBack() {
-  history.pushState("", document.title, location.pathname + location.search);
+  history.replaceState(null, document.title, location.pathname + location.search);
   route();
   const cur = $('#list .row[aria-current="true"]') || $("#list .row");
   if (cur) cur.focus();
@@ -602,6 +614,17 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const tabEl = e.target.closest && e.target.closest("#desks .desk, #tabs .tab");
+  if (tabEl && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+    const group = tabEl.parentElement, tabs = [...group.children].filter((b) => b.matches(".desk, .tab"));
+    const i = tabs.indexOf(tabEl);
+    const j = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+    e.preventDefault();
+    const key = tabs[j].dataset.desk || tabs[j].dataset.view;
+    tabs[j].click();
+    requestAnimationFrame(() => { const el = group.querySelector(`[data-desk="${key}"], [data-view="${key}"]`); if (el) el.focus(); });
+    return;
+  }
   const k = e.key.toLowerCase();
   if (k === "/") { e.preventDefault(); $("#q").focus(); }
   else if (k === "j" || k === "k") { e.preventDefault(); move(k === "j" ? 1 : -1); }
@@ -619,6 +642,7 @@ $("#theme").addEventListener("click", () => {
   applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
 });
 $("#help").addEventListener("click", () => $("#keys").showModal());
+$("#keys").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 window.addEventListener("hashchange", route);
 
 /* ---------- start */
