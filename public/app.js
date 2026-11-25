@@ -645,6 +645,50 @@ $("#help").addEventListener("click", () => $("#keys").showModal());
 $("#keys").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 window.addEventListener("hashchange", route);
 
+/* ---------- the list pane can be widened: drag the line between the panes, or use the arrow keys on it.
+   No narrower than 320px, no wider than half the window. Double-click resets; the width is remembered. */
+const PANE = { min: 320, def: 400, step: 16, key: "queueWidth" };
+let paneW = PANE.def, paneWanted = PANE.def;          // what is shown, and what the person chose
+const paneMax = () => Math.max(PANE.min, Math.floor(window.innerWidth / 2));
+function setQueueWidth(px, save = false) {
+  paneW = Math.round(Math.min(paneMax(), Math.max(PANE.min, px)));
+  $(".app").style.setProperty("--queue-w", paneW + "px");
+  const sp = $("#splitter");
+  sp.setAttribute("aria-valuemin", String(PANE.min));
+  sp.setAttribute("aria-valuemax", String(paneMax()));
+  sp.setAttribute("aria-valuenow", String(paneW));
+  sp.setAttribute("aria-valuetext", `List ${paneW} pixels wide, ${Math.round(paneW / window.innerWidth * 100)}% of the window`);
+  if (save) { paneWanted = paneW; store.set(PANE.key, String(paneW)); }
+}
+(() => {
+  const sp = $("#splitter");
+  sp.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const left = $(".app").getBoundingClientRect().left;
+    sp.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+    const move = (ev) => setQueueWidth(ev.clientX - left);
+    const stop = () => {
+      sp.removeEventListener("pointermove", move); sp.removeEventListener("pointerup", stop); sp.removeEventListener("pointercancel", stop);
+      document.body.classList.remove("resizing");
+      setQueueWidth(paneW, true);
+    };
+    sp.addEventListener("pointermove", move); sp.addEventListener("pointerup", stop); sp.addEventListener("pointercancel", stop);
+  });
+  sp.addEventListener("dblclick", () => { setQueueWidth(PANE.def, true); });
+  sp.addEventListener("keydown", (e) => {
+    const step = e.shiftKey ? PANE.step * 4 : PANE.step;
+    const to = { ArrowLeft: paneW - step, ArrowRight: paneW + step, Home: PANE.min, End: paneMax() }[e.key];
+    if (to === undefined) return;
+    e.preventDefault(); e.stopPropagation();
+    setQueueWidth(to, true);
+  });
+  window.addEventListener("resize", () => setQueueWidth(paneWanted));  // never more than half the window; back again when it grows
+  paneWanted = Number(store.get(PANE.key)) || PANE.def;
+  setQueueWidth(paneWanted);
+})();
+
 /* ---------- start */
 applyTheme(document.documentElement.dataset.theme);
 loadHealth();

@@ -66,8 +66,14 @@ kbd { font-family: var(--mono); font-size: 11px; padding: 1px 5px; border: 1px s
 .icon-btn:hover { background: var(--surface-2); }
 
 /* ---------- two panes */
-.app { display: grid; grid-template-columns: minmax(320px, 400px) 1fr; height: calc(100vh - 56px); height: calc(100dvh - 56px); }
-.queue { display: flex; flex-direction: column; min-height: 0; background: var(--surface); border-right: 1px solid var(--line); }
+.app { display: grid; grid-template-columns: var(--queue-w, 400px) 7px minmax(0, 1fr); height: calc(100vh - 56px); height: calc(100dvh - 56px); }
+.queue { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); }
+/* the line between the panes: drag it to widen the list, up to half the window (app.js) */
+.splitter { position: relative; cursor: col-resize; touch-action: none; background-color: transparent; outline: none;
+  background-image: linear-gradient(var(--line), var(--line)); background-size: 1px 100%; background-repeat: no-repeat; background-position: left; }
+.splitter::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: transparent; transition: background .12s; }
+.splitter:hover::after, .splitter:focus-visible::after, body.resizing .splitter::after { background: var(--accent); }
+body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
 .tabs { display: flex; gap: 2px; padding: 8px 8px 0; border-bottom: 1px solid var(--line); }
 .tab { flex: 1; display: flex; justify-content: center; align-items: center; gap: 6px; height: 36px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font-weight: 500; }
 .tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--primary); }
@@ -216,6 +222,7 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; }
   .search input { font-size: 16px; }
   .search kbd { display: none; }
   .app { grid-template-columns: 1fr; height: calc(100vh - 56px); height: calc(100dvh - 56px); }
+  .splitter { display: none; }
   .detail { display: none; }
   body.show-detail .queue { display: none; }
   body.show-detail .detail { display: flex; }

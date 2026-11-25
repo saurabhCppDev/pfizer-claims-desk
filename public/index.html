@@ -65,12 +65,14 @@ try {
 </header>
 
 <div class="app">
-  <aside class="queue" aria-label="Work queues">
+  <aside class="queue" id="queue" aria-label="Work queues">
     <div class="desks" id="desks" role="tablist" aria-label="Desks"></div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Queues"></nav>
     <div class="toolbar" id="toolbar"></div>
     <ul class="list" id="list" aria-label="Queue"></ul>
   </aside>
+  <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" aria-controls="queue" tabindex="0"
+       aria-label="Resize the list. Arrow keys move it; double-click resets it." title="Drag to resize · double-click to reset"></div>
 
   <main class="detail" id="detail" tabindex="-1">
     <div class="empty">
@@ -96,6 +98,7 @@ try {
     <kbd>H</kbd><span>Choose Hold</span>
     <kbd>S</kbd><span>Choose Ask the stockist</span>
     <kbd>Esc</kbd><span>Back to the queue (phone) / close</span>
+    <kbd>←</kbd>–<kbd>→</kbd><span>On the line between the panes: narrower or wider list (drag it, or double-click to reset)</span>
   </div>
   <form method="dialog" style="margin-top:16px"><button class="btn">Close</button></form>
 </dialog>
