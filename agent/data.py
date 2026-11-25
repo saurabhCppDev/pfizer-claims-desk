@@ -169,6 +169,63 @@ def claims() -> pd.DataFrame:
 
 
 @once
+def snapshot() -> pd.DataFrame:
+    """cnf_stock_snapshot.csv, one row per date + C&F + SKU + batch, valued at PTS, with expiry and mfg date from
+    the batch master. Duplicate keys are separate receipts of the same batch and are added together (Kavita,
+    25 Nov); `_rows` keeps every source line. avg_monthly_outward_packs is not used (Kavita, 21 Nov)."""
+    df = _read("cnf_stock_snapshot.csv")
+    df["date"] = parse_dates(df.snapshot_date)
+    spellings = df.cnf_code.str.strip().nunique()
+    df["cnf_code"] = norm_cnf(df.cnf_code)
+    if spellings > df.cnf_code.nunique():
+        _log("cnf_stock_snapshot.csv", "C&F code written two ways (CF-E01 / CFE01)", spellings, "one form")
+    commas = df.qty_on_hand_packs.str.contains(",", regex=False)
+    if commas.any():
+        _log("cnf_stock_snapshot.csv", "quantity with commas", commas.sum(), "commas stripped")
+    df["sku_code"] = norm_sku(df.sku_code)
+    df["batch_no"] = norm_code(df.batch_no)
+    df["qty"] = to_number(df.qty_on_hand_packs)
+    blank = df.batch_no == ""
+    if blank.any():
+        _log("cnf_stock_snapshot.csv", "blank batch with zero quantity", blank.sum(), "dropped")
+    df = df[~blank]
+    key = ["date", "cnf_code", "sku_code", "batch_no"]
+    dup = df.duplicated(key, keep=False)
+    if dup.any():
+        _log("cnf_stock_snapshot.csv", "same date + C&F + SKU + batch on several rows", dup.sum(),
+             "added together: separate receipts of the same batch (Kavita, 25 Nov)")
+    g = df.groupby(key, as_index=False).agg(qty=("qty", "sum"), cnf_city=("cnf_city", "first"), _rows=("_row", list))
+    b, s = batches(), skus()
+    g["mfg"], g["exp"], g["batch_row"] = g.batch_no.map(b.mfg), g.batch_no.map(b.exp), g.batch_no.map(b._row)
+    g["pts"] = g.sku_code.map(s.pts_inr)
+    g["value"] = g.qty * g.pts
+    return g
+
+
+@once
+def order_lines() -> pd.DataFrame:
+    """One order line = invoice + SKU, split batches merged; ordered_qty counted once (the highest, Kavita 21-22 Nov).
+    short = ordered - invoiced - free (a cut line is a stock shortfall). A line ordered within 30 days of a cut line
+    for the same stockist and SKU re-asks for min(ordered, previous shortfall): `repeat` is that part, so
+    ordered - repeat is new demand and short - next repeat is unmet need counted once."""
+    import config as C
+    s = sales().assign(on_scheme=lambda x: x.scheme != "")
+    g = s.groupby(["invoice_no", "sku_code"], as_index=False, sort=False).agg(
+        date=("date", "first"), cnf_code=("cnf_code", "first"), stockist_code=("stockist_code", "first"),
+        ordered=("ordered_qty", "max"), invoiced=("invoiced_qty", "sum"), free=("free_qty", "sum"),
+        pts=("pts_inr", "max"), on_scheme=("on_scheme", "max"), _rows=("_row", list))
+    g = g.sort_values(["stockist_code", "sku_code", "date", "invoice_no"]).reset_index(drop=True)
+    g["short"] = (g.ordered - g.invoiced - g.free).clip(lower=0)
+    k = g.groupby(["stockist_code", "sku_code"])
+    prev_short, prev_date = k.short.shift(1).fillna(0), k.date.shift(1)
+    within = (g.date - prev_date).dt.days.le(C.value("REORDER_COUNTED_ONCE"))
+    g["repeat"] = np.where(within, np.minimum(g.ordered, prev_short), 0)
+    g["unmet"] = (g.short - g.groupby(["stockist_code", "sku_code"]).repeat.shift(-1).fillna(0)).clip(lower=0)
+    g["month"] = g.date.dt.to_period("M")
+    return g
+
+
+@once
 def _sales_index():
     s = sales()
     by_invoice = {k: v.index for k, v in s.groupby("invoice_no")}

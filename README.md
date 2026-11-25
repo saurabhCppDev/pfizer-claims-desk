@@ -1,15 +1,29 @@
-# Project Sankalp pilot: claims desk
+# Project Sankalp pilot: channel desk
 
-Checks each stockist claim against the returns policy (CO-POL-014 v4.2) and our sales before a credit
-note is raised. Recommends **Approve**, **Recommend reject** (a person confirms), **Needs a person**, or
-**Escalate** (data older than the extracts), and shows the CSV row and policy clause behind every fact.
+One LangGraph system, four desks, each for a named user with a weekly decision:
+
+- **Claims** (Neha Bansal's Commercial Finance team): checks each stockist claim against the returns policy
+  (CO-POL-014 v4.2) and our sales before a credit note is raised. Recommends **Approve**, **Recommend reject** (a
+  person confirms), **Needs a person**, or **Escalate** (data older than the extracts).
+- **Stock** (Kavita Rao, each RDM, Pradip at Hooghly): every batch at each C&F by shelf life, the weekly early
+  warning below 70%, return-to-CDC candidates, the FEFO test by month, the oldest-batch pick list for Hooghly, and
+  allocation shares against current demand. Each stock action is decided by a named person.
+- **Schemes** (Arjun Sethi, the CFO): free goods against the 3% cap, the expiry each SKU's scheme stock causes,
+  and which stockists already hold more than 2.5 months (an estimate) before the next scheme.
+- **Money** (the CFO): every claim of the last 12 months through the claims graph, and every other pool, each
+  with its method and owner.
+
+Every number on screen shows the CSV row or the policy clause it came from.
 
 ```
 app.py            API routes only
 config.py         every policy number, with document, clause, page and status
 agent/data.py     loads and cleans the CSVs once; exact lookups; cleaning log
 agent/rules.py    claim rules as plain functions
-agent/graph.py    the LangGraph graph
+agent/graph.py    the claims graph
+agent/network_graph.py  the network review graph: one worker per C&F (Send), allocation, schemes
+agent/stock_rules.py    stock, allocation and scheme rules as plain functions
+agent/money.py    batch mode (a month of claims through the claims graph) and the annual pools
 agent/llm.py      the model provider (OpenRouter)
 agent/prompts.py  every prompt
 agent/email_reader.py  the form the model fills in, and the code that checks it
@@ -20,7 +34,7 @@ agent/review.py   human review: interrupt, checkpointer, audit log (LangGraph St
 store/            reviews.sqlite: paused reviews and decisions (git-ignored)
 cache/            the model's reading of each email (so no email is paid for twice)
 data/             the seven CSVs from the data pack (read only)
-public/           the claims-desk page
+public/           the page: app.js (claims, shared), desks.js (stock, schemes, money), style.css
 tests/            pytest; no API key needed
 checks/           check set: hand_check.py (independent), check_set.csv, run_checks.py, results.md
 ```
@@ -42,6 +56,13 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `GET /api/audit`, `GET /api/audit.csv` | every decision with its checks, clauses and evidence rows |
 | `GET /api/logs/recent?request_id=` | this instance's recent log lines, for one request or all |
 | `GET /api/cleaning-log` | every cleaning step applied to the data |
+| `GET /api/network?as_of=` | the network review for one snapshot date: totals per C&F, returns, allocation, schemes |
+| `GET /api/stock/{cnf}` | one C&F: every batch with shelf life and cover, FEFO by month, the pick list |
+| `GET /api/stock/warning?region=` | every batch below 70% shelf life, for one region or all |
+| `POST /api/stock/actions` | open the decision on an early-warning batch, a return or a pick (a named person decides) |
+| `GET /api/stock/actions`, `GET /api/stock/decisions` | open stock actions; every stock decision |
+| `GET /api/money`, `GET /api/money/month/{yyyy-mm}` | the annual pools; one month of claims through the claims graph |
+| `GET /api/stock.csv`, `GET /api/allocation.csv` | every batch with its band and rows; proposed shares per SKU |
 
 **Queue order (Riskiest first):** recommended rejects on expiry claims, then claims that need a person (repeats, no invoice reference), then rejects that are only a late breakage or short-supply claim, then the rest; highest value first within each. The client's answer of 25 Nov: flag late transit claims but keep them in proportion, because the real leakage is repeats, claims more than 90 days after expiry and quantities above what was invoiced.
 

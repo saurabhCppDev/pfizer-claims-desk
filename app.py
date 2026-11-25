@@ -224,6 +224,137 @@ def audit_csv():
                     headers={"Content-Disposition": 'attachment; filename="claims_audit_log.csv"'})
 
 
+# ---------- network review: stock (Kavita, the RDMs, Hooghly), allocation, schemes (Arjun, the CFO), money
+def _network(as_of: str | None):
+    from agent import network_graph as N
+    try:
+        return N.run(as_of), None
+    except ValueError as err:
+        return None, answer({"error": str(err)}, status_code=404)
+
+
+@app.get("/api/network")
+def network(as_of: str | None = None):
+    """The weekly network review for one snapshot date (latest by default): totals per C&F, return candidates,
+    allocation shares, schemes. Each C&F's batches are at /api/stock/{cnf}."""
+    from agent import network_graph as N
+    net, err = _network(as_of)
+    if err:
+        return err
+    sch = net["schemes"] | {"cover_warnings": net["schemes"]["cover_warnings"][:300],
+                            "cover_warnings_total": len(net["schemes"]["cover_warnings"])}
+    return answer({"as_of": net["as_of"], "dates": N.snapshot_dates(), "summary": net["summary"],
+                   "allocation": net["allocation"], "schemes": sch})
+
+
+@app.get("/api/stock/warning")
+def stock_warning(region: str | None = None, as_of: str | None = None):
+    """The weekly early warning: every batch below 70% RSL, for one region (an RDM's view) or all (Kavita's)."""
+    net, err = _network(as_of)
+    if err:
+        return err
+    order = {"blocked": 0, "below_60": 1, "early_warning": 2}
+    lines = [b | {"cnf_code": r["cnf_code"], "city": r["city"], "region": r["region"]}
+             for r in net["reviews"] if not region or (r["region"] or "").lower() == region.lower() for b in r["warning"]]
+    lines.sort(key=lambda b: (order.get(b["band"], 9), b["rsl"], -b["value"]))
+    return answer({"as_of": net["as_of"], "region": region or "all", "lines": lines,
+                   "value": sum(b["value"] for b in lines), "cite": net["reviews"][0]["cite"] if net["reviews"] else []})
+
+
+class StockAction(BaseModel):
+    kind: str                                    # early_warning | return | pick
+    cnf_code: str
+    sku_code: str
+    batch_no: str = ""
+    as_of: str | None = None
+
+
+@app.post("/api/stock/actions")
+def open_stock_action(a: StockAction):
+    """Open (or show) the decision on one stock action. A named person decides it, like a claim."""
+    pkg = review.package_for_stock(a.kind, a.cnf_code.upper(), a.sku_code.upper(), a.batch_no.upper(), a.as_of)
+    if pkg is None:
+        return answer({"error": "Nothing to decide: no such early-warning batch, return candidate or pick."}, status_code=404)
+    return answer(review.start(pkg))
+
+
+@app.get("/api/stock/actions")
+def stock_actions():
+    return JSONResponse(D.plain(review.pending(stock=True)))
+
+
+@app.get("/api/stock/decisions")
+def stock_decisions():
+    return answer({"records": review.stock_audit()})
+
+
+@app.get("/api/stock/{cnf_code}")
+def stock_cnf(cnf_code: str, as_of: str | None = None):
+    """One C&F: every batch with shelf life and cover, the early warning, the oldest-batch pick list, FEFO by month."""
+    net, err = _network(as_of)
+    if err:
+        return err
+    rev = next((r for r in net["reviews"] if r["cnf_code"] == cnf_code.upper()), None)
+    if rev is None:
+        return answer({"error": f"No C&F {cnf_code} in cnf_stock_snapshot.csv."}, status_code=404)
+    return answer(rev | {"returns": [x for x in net["summary"]["returns"] if x["cnf_code"] == rev["cnf_code"]]})
+
+
+@app.get("/api/money")
+def money_pools(as_of: str | None = None):
+    """The annual pools for the CFO, each with its method and owner. The claims rows come from /api/money/month."""
+    from agent import money
+    net, err = _network(as_of)
+    if err:
+        return err
+    return answer(money.pools(net) | {"months": money.months()})
+
+
+@app.get("/api/money/month/{month}")
+def money_month(month: str):
+    """Batch mode: every claim logged in one month through the claims graph, and what it would have caught."""
+    from agent import money
+    try:
+        return answer(money.month_run(month))
+    except ValueError as err:
+        return answer({"error": str(err)}, status_code=404)
+
+
+def _csv(rows: list[dict], cols: list[str], name: str):
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
+    w.writeheader()
+    for r in rows:
+        w.writerow({k: "; ".join(map(str, r[k])) if isinstance(r.get(k), list) else r.get(k) for k in cols})
+    return Response(buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@app.get("/api/stock.csv")
+def stock_csv(as_of: str | None = None):
+    """Every batch at every C&F on the snapshot date, with its band and the rows behind it."""
+    net, err = _network(as_of)
+    if err:
+        return err
+    rows = [b | {"cnf_code": r["cnf_code"], "snapshot_date": net["as_of"],
+                 "source_rows": "; ".join(f"{e['file']} " + (",".join(map(str, e["rows"])) if e.get("rows") else str(e.get("row")))
+                                          for e in b["evidence"])}
+            for r in net["reviews"] for k in r["skus"] for b in k["batches"]]
+    cols = ["snapshot_date", "cnf_code", "sku_code", "batch_no", "qty", "value", "mfg", "expiry", "rsl", "days_to_expiry",
+            "band", "rsl_after_transit", "source_rows"]
+    return _csv(rows, cols, f"cnf_stock_{net['as_of']}.csv")
+
+
+@app.get("/api/allocation.csv")
+def allocation_csv(as_of: str | None = None):
+    """Proposed allocation share per SKU and C&F (last 6 months of demand) next to the current FY25 share."""
+    net, err = _network(as_of)
+    if err:
+        return err
+    rows = [{"sku_code": p["sku_code"], "cnf_code": c, "current_share": p["current"].get(c), "proposed_share": p["proposed"].get(c)}
+            for p in net["allocation"]["per_sku"] for c in sorted(set(p["current"]) | set(p["proposed"]))]
+    return _csv(rows, ["sku_code", "cnf_code", "current_share", "proposed_share"], f"allocation_shares_{net['as_of']}.csv")
+
+
 @app.get("/api/logs/recent")
 def recent_logs(request_id: str | None = None, limit: int = 300):
     """The last log lines this server instance wrote (all of them, or one request's). On Vercel each instance

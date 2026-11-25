@@ -30,6 +30,15 @@ START -> triage --(Approve, every check passed)--> record -> END
                 --(otherwise)--> human (interrupt) -> validate --(no name / no reason / hold / ask stockist)--> human
                                                              --(approve / reject)--> record -> END
 ```
+Network review graph (`agent/network_graph.py`), all plain code, run once per snapshot date and kept in memory:
+```
+START -> load --Send, one per C&F--> cnf_review (shelf-life bands, cover, FEFO, pick list) --              \-> allocation (FY25 shares vs last 6 months of orders) ---------------------> summary -> END
+              \-> schemes (free goods vs cap, expiry by scheme origin and shelf life, cover)--/
+```
+Stock actions (early warning, return, pick) go through the same review graph as claims, with their own
+decisions and their own log, ("stock_audit",). `agent/money.py` runs a month of claims through the claims graph
+(batch mode) and builds the annual pools from the network review.
+
 Checkpointer (SqliteSaver) keeps paused reviews across requests and restarts; a LangGraph Store keeps the
 audit log ("audit",) and the open queue ("pending",). Locally both live in store/reviews.sqlite (git-ignored;
 REVIEW_DB moves it). On Vercel the disk is temporary, so deploy needs a hosted Postgres (PostgresSaver/Store).
@@ -74,7 +83,6 @@ safe miss / wrong) and writes results.md; `tests/test_check_set.py` fails the bu
 Run both after every change.
 
 ## Current task
-Client answers of 25 Nov (discussion 58) applied: every no-invoice claim goes to Finance after the batch and
-quantity checks; late breakage/short-supply claims are flagged but sort after expiry leakage and repeats;
-current PTS confirmed. config.py has no open items left. Deployed at https://pfizer-claims-desk.vercel.app
-(Neon Postgres for reviews; work-queue UI, dark by default).
+Four desks on one system: Claims, Stock (Kavita, the RDMs, Hooghly), Schemes (Arjun, the CFO) and Money
+(the CFO). Client answers of 25 Nov applied. Next: research the laws the documents cite, then the discovery
+note, architecture note and deck. Deployed at https://pfizer-claims-desk.vercel.app (Neon Postgres for reviews).

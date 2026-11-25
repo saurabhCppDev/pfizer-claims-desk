@@ -121,7 +121,78 @@ RULES = {
         "value": True, "status": "confirmed", "doc": D58, "clause": "Rohan Mehta, 20 Nov", "page": None,
         "text": "A mainstream hosted model may read the extracts for the pilot. It only fills in a form; every "
                 "value it returns must appear in the email, and code makes every decision."},
+    # ---- stock at the C&Fs (Stock view: Kavita Rao, the RDMs, Hooghly)
+    "CNF_TARGET_MONTHS": {
+        "value": 2, "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.2", "page": 3,
+        "text": "The Agent's stock is topped up to two months of its allocated volume. Kavita (21 Nov): anything "
+                "above two months is excess."},
+    "OUTWARD_FROM_SALES": {
+        "value": True, "status": "confirmed", "doc": D58, "clause": "Kavita Rao, 21 Nov", "page": None,
+        "text": "avg_monthly_outward_packs is unreliable; calculate outward from primary_sales (dispatches incl. "
+                "free). Normal demand = dispatches outside scheme lines; months of stock are judged against it."},
+    "MIN_RSL_AT_DISPATCH": {
+        "value": 0.60, "status": "policy", "doc": POLICY, "clause": "§7.1", "page": 4,
+        "text": "Stock billed to a stockist must have RSL of at least 60% of total shelf life on the invoice date."},
+    "BLOCK_DAYS_TO_EXPIRY": {
+        "value": 60, "status": "policy", "doc": POLICY, "clause": "§7.1-7.2", "page": 4,
+        "text": "C&Fs must not dispatch stock with less than 60 days to expiry; it moves to blocked stock and is "
+                "destroyed."},
+    "EARLY_WARNING_RSL": {
+        "value": 0.70, "status": "confirmed", "doc": D58, "clause": "Kavita Rao, 20 Nov", "page": None,
+        "text": "Weekly at 70% RSL is enough. Each RDM gets their own region; Kavita sees all. Decide within a week: "
+                "sell first, return, or reallocate."},
+    "FEFO_REQUIRED": {
+        "value": 1.0, "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.3 and Schedule 4", "page": 3,
+        "text": "The WMS proposes the batch in FEFO order; FEFO compliance target 100%, remedy a root cause "
+                "report within 7 days. Kavita (18 Nov): the Schedule 4 figures are self-declared; check what was "
+                "shipped against what was held."},
+    "FEFO_TEST": {
+        "value": True, "status": "confirmed", "doc": D58, "clause": "Kavita Rao, 25 Nov", "page": None,
+        "text": "For each month, compare the batch each C&F shipped with the oldest batch it held at the previous "
+                "month-end. Only batches that can still be billed (§7.1) count as the oldest."},
+    "PICK_LIST_FOR_HOOGHLY": {
+        "value": 2, "status": "confirmed", "doc": D58, "clause": "Hooghly C&F, 20 Nov", "page": None,
+        "text": "FEFO can't be set in the WMS before January. A manual oldest-batch pick list from the tool works; "
+                "Pradip picks the flagged lots first and confirms within 2 days."},
+    "RETURN_TRANSIT_DAYS": {
+        "value": 14, "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.5", "page": 3,
+        "text": "No transfers between Agents; the RDM may request a return to the CDC, approved by the Head of "
+                "Supply Chain. A return takes 10 to 14 days."},
+    "RETURN_RULE": {
+        "value": {"min_rsl_after_transit": 0.60, "min_value_per_sku": 500000}, "status": "confirmed", "doc": D58,
+        "clause": "Kavita Rao, 22 Nov", "page": None,
+        "text": "Return only batches that will still have 60% shelf life after 10 to 14 days in transit, and not "
+                "less than ₹5 lakh per SKU, where another C&F has unmet orders for it."},
+    # ---- allocation (Kavita Rao, Vaishali)
+    "ALLOCATION_BASIS": {
+        "value": 6, "status": "confirmed", "doc": D58, "clause": "Kavita Rao, 20 Nov", "page": None,
+        "text": "New shares: ordered packs including free, repeats counted once, over the last six months, with "
+                "the scheme spikes smoothed. Reviewed quarterly."},
+    "CURRENT_SHARES_FY25": {
+        "value": True, "status": "confirmed", "doc": D58, "clause": "Vaishali, 20 Nov; reply of 22 Nov", "page": None,
+        "text": "The shares are FY25's, unchanged since; the shares implied by FY25 dispatches are the current split."},
+    "REORDER_COUNTED_ONCE": {
+        "value": 30, "status": "confirmed", "doc": D58, "clause": "Kavita Rao, 21 Nov", "page": None,
+        "text": "The C&F cancels what it can't fill and the stockist orders again (Schedule 2 §2.4): count the "
+                "unmet need once. A line within 30 days of a cut line re-asks for the shortfall."},
+    # ---- schemes (Arjun Sethi, the CFO)
+    "FOC_CAP": {
+        "value": 0.03, "status": "policy", "doc": POLICY, "clause": "§4.4", "page": 2,
+        "text": "Free goods under all schemes in a quarter, at PTS, must not exceed 3% of the quarter's primary "
+                "sales value. Above the cap needs the CFO (§4.3)."},
+    "SCHEME_STOCK_NORM": {
+        "value": 2.5, "status": "policy", "doc": POLICY, "clause": "§4.5", "page": 3,
+        "text": "No scheme on an SKU to a stockist whose closing stock exceeds 2.5 months. Arjun (18 Nov): estimate "
+                "it from what the stockist bought against his normal monthly purchases, and label it an estimate."},
+    "EXPIRY_TARGET": {
+        "value": 0.01, "status": "confirmed", "doc": D58, "clause": "Rohan Mehta, 25 Nov", "page": None,
+        "text": "Expiry returns back towards 1%: NE/expiry claims logged as a % of primary sales at PTS. Split it by "
+                "scheme origin and shelf life to show what can be closed and who owns it."},
 }
+
+# Region of each C&F, for the weekly early warning (each RDM sees their own; Kavita sees all).
+REGIONS = {"CF-N01": "North", "CF-N02": "North", "CF-E01": "East", "CF-S01": "South", "CF-S02": "South",
+           "CF-W01": "West"}
 
 # Stockist states served over long road transit from Kolkata (Subhajit's interview; inbox 28 Aug and 9 Oct).
 # Used only for a note on late breakage claims; the window itself stays 7 days from the invoice (25 Nov).

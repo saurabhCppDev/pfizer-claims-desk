@@ -229,3 +229,15 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; }
 .st-fail { border-color: var(--bad-line); } .st-person { border-color: var(--warn-line); }
 .toast .t .icon { color: inherit; }
 li.empty { list-style: none; }
+
+/* ---------- desks: Claims, Stock, Schemes, Money */
+.desks { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 8px 8px 0; }
+.desk { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border: 1px solid var(--line);
+  border-radius: var(--radius-sm); background: var(--surface-2); color: var(--muted); font-size: 13px; font-weight: 600; }
+.desk:hover { color: var(--ink); }
+.desk[aria-selected="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.desk .icon { width: 14px; height: 14px; }
+.row .id.text { font-family: var(--font); font-weight: 600; }
+.method { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0 4px; font-size: 12px; color: var(--muted); }
+.method .icon { width: 14px; height: 14px; margin-top: 2px; }
+.bad-t { color: var(--bad); font-weight: 600; } .warn-t { color: var(--warn); font-weight: 600; }

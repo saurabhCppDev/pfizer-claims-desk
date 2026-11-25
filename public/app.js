@@ -1,7 +1,7 @@
 "use strict";
-/* Claims desk page. Plain JavaScript, no framework.
-   Queue on the left (the tool's verdict on every row), the claim on the right, the review bar at the bottom.
-   Every view has its own address (#claim/…, #email/…, #review/…), so Back works and links can be shared. */
+/* Channel desk page. Plain JavaScript, no framework. Four desks share one layout: Claims (this file), and Stock,
+   Schemes and Money (desks.js, loaded first). Queue on the left, the item on the right, the decision bar at the bottom.
+   Every view has its own address (#claim/…, #stock/…, #review/…), so Back works and links can be shared. */
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -32,7 +32,9 @@ const DECISIONS = [["approve", "Approve", "a", "approve"], ["reject", "Reject", 
 const outcome = (o) => OUTCOMES[o] || { c: "neutral-c", i: "alert", short: o || "?", rank: 9 };
 const badge = (o, short = true) => { const x = outcome(o); return `<span class="badge ${x.c}">${icon(x.i)}${esc(short ? x.short : o)}</span>`; };
 
-const state = { view: "pending", filter: "all", sort: store.get("sort") || "risk", data: {}, strips: {}, lastPasted: null };
+const state = { desk: DESKS[store.get("desk")] ? store.get("desk") : "claims", view: "pending", filter: "all", region: "all",
+                sort: store.get("sort") || "risk", data: {}, strips: {}, lastPasted: null };
+const isDeskView = (v) => VIEW_DESK[v] && VIEW_DESK[v] !== "claims";
 
 /* ---------- talking to the API */
 async function api(url, opts) {
@@ -78,12 +80,13 @@ function applyTheme(name, save = false) {
 }
 
 /* ---------- queues */
-const VIEWS = ["pending", "inbox", "reviews", "decisions"];
+const viewsOf = (desk = state.desk) => DESKS[desk].views.map((v) => v[0]);
 const LOADERS = {
   pending: () => api("/api/claims?status=Pending&limit=500&with_outcome=true"),
   inbox: () => api("/api/emails?with_results=true"),
   reviews: () => api("/api/reviews"),
   decisions: () => api("/api/audit"),
+  ...DESK_LOADERS,
 };
 
 async function load(view, force = false) {
@@ -94,15 +97,38 @@ async function load(view, force = false) {
   return state.data[view];
 }
 
+const COUNTS = {
+  pending: (d) => d.length, inbox: (d) => d.length, reviews: (d) => d.length, warning: (d) => d.length,
+  returns: (d) => d.filter((r) => r.status === "return").length, actions: (d) => d.filter((r) => r.open).length,
+};
 function updateCounts() {
-  const set = (id, v) => { $(id).textContent = v == null ? "" : v; };
-  const p = state.data.pending, i = state.data.inbox, r = state.data.reviews;
-  set("#c-pending", Array.isArray(p) ? p.length : null);
-  set("#c-inbox", Array.isArray(i) ? i.length : null);
-  set("#c-reviews", Array.isArray(r) ? r.length : null);
+  viewsOf().forEach((v) => {
+    const el = $(`#c-${v}`), d = state.data[v];
+    if (el) el.textContent = COUNTS[v] && Array.isArray(d) ? COUNTS[v](d) : "";
+  });
+}
+
+function renderTabs() {
+  $("#desks").innerHTML = Object.entries(DESKS).map(([k, d]) =>
+    `<button class="desk" role="tab" data-desk="${k}" aria-selected="${k === state.desk}">${icon(d.icon)}${esc(d.label)}</button>`).join("");
+  $("#tabs").innerHTML = DESKS[state.desk].views.map(([v, label]) =>
+    `<button class="tab" role="tab" data-view="${v}" aria-selected="${v === state.view}">${esc(label)} <span class="count" id="c-${v}"></span></button>`).join("");
+  $("#who").textContent = DESKS[state.desk].who + " · pilot on extract data";
+  updateCounts();
+}
+
+function setDesk(desk, view) {
+  if (!DESKS[desk]) return;
+  state.desk = desk;
+  store.set("desk", desk);
+  state.view = view || viewsOf(desk)[0];
+  renderTabs();
+  renderToolbar();
+  renderList();
 }
 
 function setView(view) {
+  if (VIEW_DESK[view] && VIEW_DESK[view] !== state.desk) return setDesk(VIEW_DESK[view], view);
   state.view = view;
   $$(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
   renderToolbar();
@@ -111,6 +137,7 @@ function setView(view) {
 
 function renderToolbar() {
   const tb = $("#toolbar");
+  if (isDeskView(state.view)) { tb.innerHTML = deskToolbar(state.view); return; }
   if (state.view === "pending") {
     const rows = Array.isArray(state.data.pending) ? state.data.pending : [];
     const n = (s) => rows.filter((r) => outcome(r.outcome).short === s).length;
@@ -132,6 +159,7 @@ const parseDate = (d) => { const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(d || ""); 
 
 function rowsFor(view) {
   const data = state.data[view];
+  if (isDeskView(view)) return deskRows(view, data);
   if (view === "decisions") return data && data.records ? data.records : data;
   if (view !== "pending" || !Array.isArray(data)) return data;
   let rows = state.filter === "all" ? data.slice() : data.filter((r) => outcome(r.outcome).short === state.filter);
@@ -146,6 +174,7 @@ function rowsFor(view) {
 }
 
 function rowHtml(view, r) {
+  if (isDeskView(view)) return deskRowHtml(view, r);
   if (view === "pending") {
     return `<button class="row" data-href="#claim/${esc(r.claim_no)}" title="${esc(r.reason || "")}">${badge(r.outcome)}<span class="id">${esc(r.claim_no)}</span>`
       + `<span class="amt">${inr0(r.claim_value)}</span><span class="sub">${esc(r.claim_date)} · ${esc(r.stockist_code)} · ${esc(r.sku_code)} · ${num(r.qty)} packs · ${esc(r.claim_type)}${r.late_transit_only ? " · late only" : ""}</span></button>`;
@@ -176,12 +205,13 @@ async function renderList() {
     await load(view);
     list.removeAttribute("aria-busy");
     if (state.view !== view) return;
-    if (view === "pending") renderToolbar();
+    if (view === "pending" || isDeskView(view)) renderToolbar();
   }
   const rows = rowsFor(view);
   if (!Array.isArray(rows)) { list.innerHTML = `<li class="empty"><h2>Couldn't load this list</h2><p>${esc((rows || {}).error)}</p></li>`; return; }
   if (!rows.length) {
-    const msg = { pending: "No pending claims match this filter.", reviews: "Nothing is waiting for a person.", decisions: "No decisions yet. Open a review from any claim.", inbox: "The mailbox is empty." }[view];
+    const msg = { pending: "No pending claims match this filter.", reviews: "Nothing is waiting for a person.", decisions: "No decisions yet. Open a review from any claim.", inbox: "The mailbox is empty.",
+      warning: "No batch below 70% shelf life in this region.", actions: "No stock decisions yet.", returns: "No stock qualifies for return.", cover: "No stockist above 2.5 months." }[view] || "Nothing to show.";
     list.innerHTML = `<li class="empty">${icon("list")}<h2>All clear</h2><p>${msg}</p></li>`;
     return;
   }
@@ -366,9 +396,13 @@ async function openReview(threadId) {
   if (!ok) return errorView(s.error || "Couldn't load this review.", s.error_id || rid);
   const p = s.package || (s.record ? null : null);
   if (!p && s.state !== "decided") return errorView("This review hasn't been opened yet.", rid);
+  if (threadId.startsWith("stock:") && s.state !== "decided") {          // a stock action: show it with its facts
+    const [kind, , cnf, sku, batch] = threadId.slice(6).split("/");
+    return openAction(kind, cnf, sku, batch || "");
+  }
   const c = (p && p.claim) || {};
   detail(`<div class="pane">${back()}<div class="head"><div><h1>${esc((p && p.ref) || (s.record && s.record.ref))}</h1><div class="meta">Review · ${esc(threadId)}</div></div></div>`
-    + (p ? banner(p.decision) + (p.claim ? claimFacts(c) : "") + `<div class="section-title">${icon("steps")}Checks</div>` + strip(p.checks) : "")
+    + (p ? banner(p.decision) + (p.claim ? claimFacts(c) : "") + (p.checks && p.checks.length ? `<div class="section-title">${icon("steps")}Checks</div>` + strip(p.checks) : "") : "")
     + footer(s) + `</div><div class="actionbar" id="actionbar"></div>`);
   renderReview($("#actionbar"), s, p ? p.decision.outcome : "");
 }
@@ -396,7 +430,7 @@ async function mountReview(el, target, threadId, recommendation) {
 function renderReview(el, s, recommendation) {
   el.dataset.recommendation = recommendation || "";
   if (s.state === "decided") {
-    const r = s.record, ok = r.decision === "Approve";
+    const r = s.record, ok = r.source === "stock" ? !/Don't|Could not/.test(r.decision) : r.decision === "Approve";
     const money = r.to_reverse_inr ? `To reverse ${inr(r.to_reverse_inr)}` : r.blocked_inr ? `Not paid ${inr(r.blocked_inr)}` : r.approved_inr ? `To credit ${inr(r.approved_inr)}` : "";
     el.innerHTML = `<div class="inner"><span class="badge ${ok ? "ok-c" : "bad-c"}">${icon(ok ? "approve" : "reject")}Decided: ${esc(r.decision)}</span>`
       + `<span>${esc(r.reviewer)} · ${esc(r.decided_at)} · tool said ${esc(r.recommendation)}${r.override ? " · <b>override</b>" : ""}</span>`
@@ -404,18 +438,20 @@ function renderReview(el, s, recommendation) {
     return;
   }
   if (s.state !== "awaiting_review") {
-    const approve = recommendation === "Approve";
-    el.innerHTML = `<div class="inner"><button class="btn primary" data-open-review>${icon(approve ? "approve" : "person")}${approve ? "Record approval" : "Open review"}</button>`
+    const approve = recommendation === "Approve", stock = recommendation === "stock";
+    el.innerHTML = `<div class="inner"><button class="btn primary" data-open-review>${icon(approve ? "approve" : "person")}${approve ? "Record approval" : stock ? "Open decision" : "Open review"}</button>`
       + `<span class="muted small" style="align-self:center">${approve ? "Every check passed: recorded straight through, no waiting." : "Pauses until a named person decides. Saved if the server restarts."}</span></div>`;
     return;
   }
   const p = s.prompt || {};
   const who = store.get("reviewer") || "";
-  el.innerHTML = `<form class="inner decide" data-thread="${esc(s.thread_id)}">`
+  const stockKeys = p.allowed && !("ask_stockist" in p.allowed);
+  const choices = stockKeys ? Object.entries(p.allowed).map(([k, label]) => [k, label, "", { hold: "escalate", cannot: "reject", reject: "reject" }[k] || "approve"]) : DECISIONS;
+  el.innerHTML = `<form class="inner decide" data-thread="${esc(s.thread_id)}" data-suggested="${esc((p.recommendation || {}).suggested || "")}" data-labels="${esc(JSON.stringify(p.allowed || {}))}">`
     + (p.error ? `<div class="form-error" role="alert">${icon("alert")}${esc(p.error)}</div>` : "")
     + ((p.history || []).length ? `<div class="history">${p.history.map((h) => `${esc(h.at)} · ${esc(h.decision)} by ${esc(h.reviewer)}: ${esc(h.reason)}`).join("<br>")}</div>` : "")
-    + `<div class="field"><label>Decision · tool recommends ${esc((p.recommendation || {}).outcome || recommendation)}</label><div class="seg" role="group" aria-label="Decision">${DECISIONS.map(([k, label, key, ic]) =>
-      `<button type="button" class="d-${k}" data-d="${k}" aria-pressed="false">${icon(ic)}${label} <kbd>${key.toUpperCase()}</kbd></button>`).join("")}</div></div>`
+    + `<div class="field"><label>Decision · tool recommends ${esc((p.recommendation || {}).outcome || recommendation)}</label><div class="seg" role="group" aria-label="Decision">${choices.map(([k, label, key, ic]) =>
+      `<button type="button" class="d-${k}" data-d="${k}" aria-pressed="false">${icon(ic)}${esc(label)}${key ? ` <kbd>${key.toUpperCase()}</kbd>` : ""}</button>`).join("")}</div></div>`
     + `<div class="field"><label for="rv-name-${esc(s.thread_id)}">Your name</label><input id="rv-name-${esc(s.thread_id)}" name="reviewer" value="${esc(who)}" autocomplete="name"></div>`
     + `<div class="field grow"><label for="rv-reason-${esc(s.thread_id)}">Reason <span class="muted">· needed to go against the tool, to hold, or to ask</span></label><textarea id="rv-reason-${esc(s.thread_id)}" name="reason" rows="1"></textarea></div>`
     + `<button class="btn primary" type="submit">Submit</button></form>`;
@@ -425,14 +461,16 @@ function pick(form, d) {
   form.dataset.decision = d;
   $$(".seg button", form).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.d === d)));
   const rec = form.closest("[data-recommendation]").dataset.recommendation;
-  const needsReason = d === "hold" || d === "ask_stockist" || (d === "approve" && rec === "Recommend reject") || (d === "reject" && rec === "Approve");
+  const labels = JSON.parse(form.dataset.labels || "{}"), sug = form.dataset.suggested;
+  const needsReason = d === "hold" || d === "ask_stockist" || d === "cannot" || (sug ? labels[d] !== sug
+    : (d === "approve" && rec === "Recommend reject") || (d === "reject" && rec === "Approve"));
   (needsReason ? $("textarea", form) : $('button[type="submit"]', form)).focus();
 }
 
 async function refreshAfterDecision() {
-  state.data.reviews = null; state.data.decisions = null;
+  state.data.reviews = null; state.data.decisions = null; state.data.actions = null;
   await load("reviews", true);
-  if (state.view === "reviews" || state.view === "decisions") renderList();
+  if (["reviews", "decisions", "actions"].includes(state.view)) renderList();
   loadHealth();
 }
 
@@ -458,6 +496,10 @@ async function route() {
   const kind = i < 0 ? h : h.slice(0, i), id = i < 0 ? "" : h.slice(i + 1);
   document.body.classList.toggle("show-detail", Boolean(kind));
   markCurrent();
+  if (ROUTE_DESK[kind]) {
+    if (ROUTE_DESK[kind] !== state.desk) setDesk(ROUTE_DESK[kind]);
+    return deskRoute(kind, id);
+  }
   if (kind === "claim") return openClaim(id);
   if (kind === "email") return openEmail(id);
   if (kind === "review") return openReview(id);
@@ -465,6 +507,7 @@ async function route() {
   if (kind === "decisions") return openDecisions();
   if (kind === "paste") return openPaste();
   if (kind === "pasted" && state.lastPasted) return openEmail(null, state.lastPasted);
+  if (state.desk !== "claims") return detail(deskEmpty(state.desk));
   detail(`<div class="empty">${icon("list")}<h2>Pick a claim to check</h2><p>The queue shows the tool's verdict for every pending claim, riskiest first. Press <kbd>J</kbd> / <kbd>K</kbd> to move through it, <kbd>?</kbd> for all shortcuts.</p></div>`);
 }
 
@@ -479,6 +522,8 @@ function goBack() {
 document.addEventListener("click", async (e) => {
   const t = e.target;
   const tab = t.closest(".tab"); if (tab) return setView(tab.dataset.view);
+  const desk = t.closest("[data-desk]"); if (desk) { setDesk(desk.dataset.desk); if (location.hash) goBack(); else route(); return; }
+  const reg = t.closest("[data-region]"); if (reg) { state.region = reg.dataset.region; renderToolbar(); return renderList(); }
   const row = t.closest("#list .row[data-href]"); if (row) return go(row.dataset.href);
   const f = t.closest(".filter"); if (f) { state.filter = f.dataset.filter; renderToolbar(); return renderList(); }
   if (t.closest("[data-back]")) return goBack();
@@ -495,7 +540,7 @@ document.addEventListener("click", async (e) => {
   if (open) {
     const slot = open.closest(".actionbar, .review");
     open.disabled = true;
-    const { ok, body } = await post("/api/reviews", JSON.parse(slot.dataset.target));
+    const { ok, body } = await post(slot.dataset.endpoint || "/api/reviews", JSON.parse(slot.dataset.target));
     if (!ok) { toast(esc(body.error || "Couldn't open the review.")); open.disabled = false; return; }
     renderReview(slot, body, slot.dataset.recommendation);
     if (body.state === "decided") toast(`${icon("approve")}Recorded: ${esc(body.record.decision)} (straight through)`);
@@ -520,7 +565,8 @@ document.addEventListener("submit", async (e) => {
     e.preventDefault();
     const q = $("#q").value.trim().toUpperCase();
     if (!q) return;
-    go(q.startsWith("EML") ? `#email/${q}` : `#claim/${q}`);
+    go(q.startsWith("EML") ? `#email/${q}` : /^CF-?[A-Z]\d{2}$/.test(q) ? `#stock/${q.replace(/^CF-?/, "CF-")}`
+      : /^PFL-?\d{4}$/.test(q) ? `#sku/${q.replace("-", "")}` : /^\d{4}-\d{2}$/.test(q) ? `#month/${q}` : `#claim/${q}`);
     $("#q").blur();
     return;
   }
@@ -536,7 +582,7 @@ document.addEventListener("submit", async (e) => {
     const fd = new FormData(form);
     const reviewer = String(fd.get("reviewer") || "").trim();
     store.set("reviewer", reviewer);
-    if (!form.dataset.decision) return toast("Choose a decision first (A, R, H or S).");
+    if (!form.dataset.decision) return toast("Choose a decision first.");
     const slot = form.closest(".actionbar, .review");
     $('button[type="submit"]', form).disabled = true;
     const { body } = await post("/api/reviews/decision", { thread_id: form.dataset.thread, decision: form.dataset.decision, reviewer, reason: String(fd.get("reason") || "") });
@@ -559,11 +605,12 @@ document.addEventListener("keydown", (e) => {
   const k = e.key.toLowerCase();
   if (k === "/") { e.preventDefault(); $("#q").focus(); }
   else if (k === "j" || k === "k") { e.preventDefault(); move(k === "j" ? 1 : -1); }
-  else if ("1234".includes(k) && k.length === 1) setView(VIEWS[+k - 1]);
+  else if ("1234".includes(k) && k.length === 1 && viewsOf()[+k - 1]) setView(viewsOf()[+k - 1]);
   else if (e.key === "?") $("#keys").showModal();
   else {
     const d = { a: "approve", r: "reject", h: "hold", s: "ask_stockist" }[k];
     const form = d && $(".actionbar .decide, .review .decide");
+    if (form && form.dataset.suggested) return;                     // stock decisions: no letter shortcuts
     if (form) { e.preventDefault(); pick(form, d); }
   }
 });
@@ -577,7 +624,9 @@ window.addEventListener("hashchange", route);
 /* ---------- start */
 applyTheme(document.documentElement.dataset.theme);
 loadHealth();
-setView("pending");
+state.view = viewsOf()[0];
+renderTabs();
+setView(state.view);
 route();
 load("reviews");
 load("inbox").then(() => { if (state.view === "inbox") renderList(); });

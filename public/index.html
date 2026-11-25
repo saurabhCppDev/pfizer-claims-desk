@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Claims Desk</title>
-<meta name="description" content="Checks stockist claims against the returns policy before a credit note is raised.">
+<title>Channel Desk</title>
+<meta name="description" content="Checks stockist claims before a credit note is raised, and shows where stock, allocation and schemes lose money.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
@@ -44,11 +44,11 @@ try { if (localStorage.getItem("theme") === "light") document.documentElement.da
 <header class="topbar">
   <div class="brand">
     <div class="mark" aria-hidden="true"><svg class="icon lg"><use href="#i-shield"/></svg></div>
-    <div><b>Claims desk</b><span>Commercial Finance · pilot on extract data</span></div>
+    <div><b>Channel desk</b><span id="who">Commercial Finance · pilot on extract data</span></div>
   </div>
   <form class="search" id="search" role="search">
     <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-    <input id="q" autocomplete="off" spellcheck="false" placeholder="Find claim or email, e.g. CLM-2510-00923" aria-label="Find a claim or an email by number">
+    <input id="q" autocomplete="off" spellcheck="false" placeholder="Claim, email, C&F, SKU or month: CLM-2510-00923, CF-E01, PFL1002" aria-label="Find a claim, email, C&F, SKU or month">
     <kbd aria-hidden="true">/</kbd>
   </form>
   <div class="chips" id="health" aria-label="System status"></div>
@@ -58,12 +58,8 @@ try { if (localStorage.getItem("theme") === "light") document.documentElement.da
 
 <div class="app">
   <aside class="queue" aria-label="Work queues">
-    <nav class="tabs" role="tablist" aria-label="Queues">
-      <button class="tab" role="tab" data-view="pending" aria-selected="true">Pending <span class="count" id="c-pending"></span></button>
-      <button class="tab" role="tab" data-view="inbox" aria-selected="false">Inbox <span class="count" id="c-inbox"></span></button>
-      <button class="tab" role="tab" data-view="reviews" aria-selected="false">Reviews <span class="count" id="c-reviews"></span></button>
-      <button class="tab" role="tab" data-view="decisions" aria-selected="false">Decisions</button>
-    </nav>
+    <div class="desks" id="desks" role="tablist" aria-label="Desks"></div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Queues"></nav>
     <div class="toolbar" id="toolbar"></div>
     <ul class="list" id="list" aria-label="Queue"></ul>
   </aside>
@@ -85,7 +81,7 @@ try { if (localStorage.getItem("theme") === "light") document.documentElement.da
     <kbd>/</kbd><span>Find a claim or email</span>
     <kbd>J</kbd><span>Next item in the queue</span>
     <kbd>K</kbd><span>Previous item</span>
-    <kbd>1</kbd>–<kbd>4</kbd><span>Pending, Inbox, Reviews, Decisions</span>
+    <kbd>1</kbd>–<kbd>4</kbd><span>The lists of the current desk</span>
     <kbd>A</kbd><span>Choose Approve (in a review)</span>
     <kbd>R</kbd><span>Choose Reject</span>
     <kbd>H</kbd><span>Choose Hold</span>
@@ -95,6 +91,7 @@ try { if (localStorage.getItem("theme") === "light") document.documentElement.da
   <form method="dialog" style="margin-top:16px"><button class="btn">Close</button></form>
 </dialog>
 
+<script src="/desks.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

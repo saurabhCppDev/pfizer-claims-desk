@@ -1,4 +1,5 @@
-"""Human review: a named person decides every claim the rules don't pass straight through.
+"""Human review: a named person decides every claim the rules don't pass straight through, and every stock action
+the network review proposes (an early-warning batch, a return to the CDC, an oldest-batch pick at Hooghly).
 
     START -> triage --(rules say Approve, nothing for a person)--> record -> END
                     --(otherwise)--> human (interrupt: wait for a reviewer)
@@ -29,6 +30,13 @@ from agent.graph import inr
 
 DECISIONS = {"approve": "Approve", "reject": "Reject", "hold": "Hold", "ask_stockist": "Ask the stockist"}
 FINAL = {"approve", "reject"}
+# Stock actions (Kavita 20-22 Nov; Hooghly 20 Nov). "hold" keeps the item open, like a claim on hold.
+STOCK_DECISIONS = {
+    "early_warning": {"sell_first": "Sell first", "return": "Return to the CDC", "reallocate": "Reallocate", "hold": "Hold"},
+    "return": {"approve": "Approve the return", "reject": "Don't return", "hold": "Hold"},
+    "pick": {"picked": "Picked first", "cannot": "Could not pick it", "hold": "Hold"},
+}
+NEEDS_REASON = {"cannot", "hold", "ask_stockist"}
 MIN_REASON = 10
 DB = Path(os.getenv("REVIEW_DB", Path(__file__).resolve().parent.parent / "store" / "reviews.sqlite"))
 _LOCK = threading.RLock()
@@ -47,8 +55,26 @@ def _now():
     return datetime.now().strftime("%d-%m-%Y %H:%M")
 
 
+def _kind(p: dict) -> str:
+    return p.get("kind", "claim")
+
+
+def _allowed(p: dict) -> dict:
+    return STOCK_DECISIONS.get(_kind(p), DECISIONS)
+
+
+def _ns(p: dict, name: str) -> tuple:
+    """Claims use ("audit",) and ("pending",); stock actions keep their own log, ("stock_audit",) and ("stock_pending",)."""
+    return (f"stock_{name}",) if _kind(p) in STOCK_DECISIONS else (name,)
+
+
 def _summary(state: ReviewState) -> dict:
     p = state["package"]
+    if _kind(p) in STOCK_DECISIONS:
+        i = p["item"]
+        return {"thread_id": state["thread_id"], "ref": p["ref"], "source": "stock", "kind": _kind(p),
+                "cnf_code": i.get("cnf_code"), "sku_code": i.get("sku_code"), "batch_no": i.get("batch_no"),
+                "qty": i.get("qty"), "value": i.get("value"), "recommendation": p["decision"]["outcome"], "opened": _now()}
     c = p.get("claim") or {}
     return {"thread_id": state["thread_id"], "ref": p["ref"], "source": p["source"], "stockist_code": c.get("stockist_code"),
             "sku_code": c.get("sku_code"), "batch_no": c.get("batch_no"), "qty": c.get("qty"),
@@ -58,13 +84,13 @@ def _summary(state: ReviewState) -> dict:
 # ---------- nodes
 def triage(state: ReviewState, *, store: BaseStore) -> Command:
     p = state["package"]
-    needs_person = any(c["status"] != R.PASS for c in p.get("checks", []))
+    needs_person = _kind(p) in STOCK_DECISIONS or any(c["status"] != R.PASS for c in p.get("checks", []))
     if p["decision"]["outcome"] == "Approve" and not needs_person:
         auto = {"decision": "approve", "reviewer": "Rules (straight through)",
                 "reason": "Every check passed; no value limit applies (Neha Bansal, 20 Nov)."}
         obs.log("review_auto_approved", thread_id=state["thread_id"])
         return Command(goto="record", update={"answer": auto})
-    store.put(("pending",), state["thread_id"], _summary(state))
+    store.put(_ns(p, "pending"), state["thread_id"], _summary(state))
     obs.log("review_opened", thread_id=state["thread_id"], recommendation=p["decision"]["outcome"])
     return Command(goto="human")
 
@@ -74,29 +100,35 @@ def human(state: ReviewState) -> dict:
     nothing before interrupt() (no model call, no write)."""
     answer = interrupt({"thread_id": state["thread_id"], "recommendation": state["package"]["decision"],
                         "error": state.get("error"), "history": state.get("history", []),
-                        "allowed": DECISIONS})
+                        "allowed": _allowed(state["package"])})
     return {"answer": answer}
 
 
 def validate(state: ReviewState) -> Command:
     a, rec = state.get("answer") or {}, state["package"]["decision"]["outcome"]
     decision, reason, who = a.get("decision"), (a.get("reason") or "").strip(), (a.get("reviewer") or "").strip()
+    allowed, stock = _allowed(state["package"]), _kind(state["package"]) in STOCK_DECISIONS
 
     def again(msg):
         obs.log("decision_refused", level="warning", thread_id=state["thread_id"], decision=decision, why=msg)
         return Command(goto="human", update={"error": msg})
 
-    if decision not in DECISIONS:
-        return again(f"Choose one of: {', '.join(DECISIONS)}.")
+    if decision not in allowed:
+        return again(f"Choose one of: {', '.join(allowed)}.")
     if not who:
         return again("Say who is deciding: every decision carries a name.")
-    override = (rec == "Recommend reject" and decision == "approve") or (rec == "Approve" and decision == "reject")
-    if (override or decision not in FINAL) and len(reason) < MIN_REASON:
-        why = "going against the tool's recommendation" if override else f"'{DECISIONS[decision]}'"
+    if stock:
+        override = decision != "hold" and allowed[decision] != state["package"]["decision"].get("suggested")
+        final = set(allowed) - {"hold"}
+    else:
+        override = (rec == "Recommend reject" and decision == "approve") or (rec == "Approve" and decision == "reject")
+        final = FINAL
+    if (override or decision not in final or decision in NEEDS_REASON) and len(reason) < MIN_REASON:
+        why = "going against the tool's recommendation" if override else f"'{allowed[decision]}'"
         return again(f"A reason of at least {MIN_REASON} characters is needed for {why}.")
-    if decision not in FINAL:                            # hold / ask the stockist: note it, keep the claim open
-        note = {"decision": DECISIONS[decision], "reviewer": who, "reason": reason, "at": _now()}
-        obs.log("review_note", thread_id=state["thread_id"], decision=DECISIONS[decision], reviewer=who)
+    if decision not in final:                            # hold / ask the stockist: note it, keep the item open
+        note = {"decision": allowed[decision], "reviewer": who, "reason": reason, "at": _now()}
+        obs.log("review_note", thread_id=state["thread_id"], decision=allowed[decision], reviewer=who)
         return Command(goto="human", update={"history": [note], "error": None})
     return Command(goto="record", update={"error": None, "answer": a | {"override": override}})
 
@@ -122,8 +154,42 @@ def _short(source: str) -> str:
     return source.split()[0] if source[:3] in ("CO-", "SC-", "CE-") else source
 
 
+NEXT_STEP = {
+    "return": "The RDM raises the return request; the Head of Supply Chain approves it (Schedule 2 §2.5).",
+    "approve": "Raise the return to the CDC; 10 to 14 days in transit (Schedule 2 §2.5).",
+    "reallocate": "Change the next allocation for this SKU; C&Fs never send stock to each other (Schedule 2 §2.5).",
+    "sell_first": "Offer this batch first to stockists in the region while it is above 60% RSL (§7.1).",
+    "picked": "Confirmed: the oldest batch was picked first.",
+    "cannot": "The pick list was not followed: root cause report within 7 days (Schedule 4).",
+    "reject": "The stock stays at the C&F.",
+}
+
+
+def _stock_record(state: ReviewState) -> dict:
+    p, a = state["package"], state["answer"]
+    i = p["item"]
+    evidence = [f"{ev['file']} rows {', '.join(map(str, ev['rows']))}" if ev.get("rows") else f"{ev['file']} row {ev.get('row')}"
+                for ev in i.get("evidence", [])]
+    return {"thread_id": state["thread_id"], "ref": p["ref"], "source": "stock", "kind": _kind(p), "decided_at": _now(),
+            "as_of": p.get("as_of"), "cnf_code": i.get("cnf_code"), "sku_code": i.get("sku_code"),
+            "batch_no": i.get("batch_no"), "qty": i.get("qty"), "value": i.get("value"),
+            "recommendation": p["decision"]["outcome"], "decision": STOCK_DECISIONS[_kind(p)][a["decision"]],
+            "reviewer": a["reviewer"], "reason": a.get("reason", ""), "override": bool(a.get("override")),
+            "history": state.get("history", []), "evidence": evidence,
+            "action": ("Offer it only to a stockist who accepts short expiry (§7.1); it can't go back to the CDC."
+                       if a["decision"] == "sell_first" and i.get("band") == "below_60" else NEXT_STEP.get(a["decision"], "")),
+            "clauses": [f"{_short(ct['source'])} {ct['where']}" for ct in p["decision"].get("cite", [])],
+            "versions": obs.versions(), "request_id": obs.REQUEST_ID.get()}
+
+
 def record(state: ReviewState, *, store: BaseStore) -> dict:
     p, a = state["package"], state["answer"]
+    if _kind(p) in STOCK_DECISIONS:
+        rec = _stock_record(state)
+        store.put(_ns(p, "audit"), state["thread_id"], rec)
+        store.delete(_ns(p, "pending"), state["thread_id"])
+        obs.log("stock_decision_recorded", thread_id=state["thread_id"], decision=rec["decision"], reviewer=rec["reviewer"])
+        return {"record": rec}
     c = p.get("claim") or {}
     rec = {"thread_id": state["thread_id"], "ref": p["ref"], "source": p["source"], "decided_at": _now(),
            "stockist_code": c.get("stockist_code"), "sku_code": c.get("sku_code"), "batch_no": c.get("batch_no"),
@@ -262,9 +328,66 @@ def decide(thread_id: str, answer: dict, g=None) -> dict:
         return status(thread_id, g)
 
 
-def pending(g=None) -> list[dict]:
+def pending(g=None, stock=False) -> list[dict]:
     g = g or graph()
-    return [i.value for i in g.store.search(("pending",), limit=1000)]
+    return [i.value for i in g.store.search(("stock_pending",) if stock else ("pending",), limit=1000)]
+
+
+def stock_audit(g=None) -> list[dict]:
+    g = g or graph()
+    return sorted((i.value for i in g.store.search(("stock_audit",), limit=5000)), key=lambda r: r["decided_at"], reverse=True)
+
+
+def package_for_stock(kind: str, cnf_code: str, sku_code: str, batch_no: str = "", as_of: str | None = None) -> dict | None:
+    """A stock action from the network review: an early-warning batch, a return candidate (per SKU) or a pick."""
+    import config as C
+    from agent import network_graph as N
+    if kind not in STOCK_DECISIONS:
+        return None
+    net = N.run(as_of)
+    rev = next((r for r in net["reviews"] if r["cnf_code"] == cnf_code), None)
+    sku = next((k for k in (rev or {}).get("skus", []) if k["sku_code"] == sku_code), None)
+    if sku is None:
+        return None
+    ret = next((x for x in net["summary"]["returns"] if x["cnf_code"] == cnf_code and x["sku_code"] == sku_code), None)
+    if kind == "return":
+        if not ret or ret["status"] != "return":
+            return None
+        item = {"cnf_code": cnf_code, "sku_code": sku_code, "batch_no": "", "qty": ret["packs"], "value": ret["value"],
+                "evidence": [ev for b in sku["batches"] for ev in b["evidence"]][:6]}
+        decision = {"outcome": f"Return {ret['packs']:,.0f} packs to the CDC ({inr(ret['value'])})",
+                    "suggested": STOCK_DECISIONS["return"]["approve"],
+                    "cite": [C.cite("RETURN_RULE"), C.cite("RETURN_TRANSIT_DAYS")]}
+    else:
+        b = next((x for x in sku["batches"] if x["batch_no"] == batch_no), None)
+        if b is None:
+            return None
+        item = {"cnf_code": cnf_code, **b}
+        if kind == "pick":
+            if sku["pick_first"] != batch_no:
+                return None
+            decision = {"outcome": f"Pick {batch_no} first for {sku_code}", "suggested": STOCK_DECISIONS["pick"]["picked"],
+                        "cite": [C.cite("PICK_LIST_FOR_HOOGHLY"), C.cite("FEFO_REQUIRED")]}
+        else:
+            if b["band"] == "ok":
+                return None
+            returnable = ret and ret["status"] == "return" and b["rsl_after_transit"] >= C.value("MIN_RSL_AT_DISPATCH")
+            if b["band"] == "blocked":
+                sug, why = "hold", "under 60 days to expiry: blocked, cannot be dispatched (§7.2)"
+            elif returnable:
+                sug, why = "return", "keeps 60% shelf life after transit and another C&F is short of it"
+            elif b["band"] == "below_60":
+                sug, why = "sell_first", "below 60%: only to a stockist who accepts short expiry (§7.1)"
+            else:
+                sug = "reallocate" if (sku["months"] or 0) > C.value("CNF_TARGET_MONTHS") else "sell_first"
+                why = "above 2 months of cover" if sug == "reallocate" else "within 2 months of cover"
+            decision = {"outcome": f"{STOCK_DECISIONS['early_warning'][sug]}: {why} (RSL {b['rsl']:.0%}, "
+                                   f"{sku['months'] or 0:.1f} months of cover)",
+                        "suggested": STOCK_DECISIONS["early_warning"][sug],
+                        "cite": [C.cite("EARLY_WARNING_RSL"), C.cite("MIN_RSL_AT_DISPATCH"), C.cite("CNF_TARGET_MONTHS")]}
+    ref = f"{kind}/{net['as_of']}/{cnf_code}/{sku_code}" + (f"/{batch_no}" if batch_no else "")
+    return D.plain({"ref": ref, "source": "stock", "kind": kind, "as_of": net["as_of"], "item": item,
+                    "decision": decision, "checks": []})
 
 
 def audit(g=None) -> dict:
