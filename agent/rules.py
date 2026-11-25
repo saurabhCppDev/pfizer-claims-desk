@@ -55,17 +55,18 @@ def window_check(claim_type: str, claim_date: date, expiry: date | None = None,
         limit = C.value("TRANSIT_CLAIM_WINDOW_DAYS")
         if not has_invoice_ref:
             return _check("window", PERSON, "No invoice reference, so the 7-day window from the invoice can't be "
-                          "measured.", ["TRANSIT_CLAIM_WINDOW_DAYS"], notes)
+                          "measured.", ["TRANSIT_CLAIM_WINDOW_DAYS", "NO_INVOICE_TO_FINANCE"], notes)
         if invoice_predates_data or invoice_date is None:
             return _check("window", ESCALATE, "Invoice date is not in the sales extract.",
                           ["TRANSIT_CLAIM_WINDOW_DAYS", "SALES_DATA_START"], notes)
         d = (judged_on - invoice_date).days
         if d > limit:
             if long_transit:
-                notes.append("Stockist is on a long road route from Kolkata (5-7 days in transit); the window "
-                             "may be unworkable here. Open question O4/O5.")
+                notes.append("Stockist is on a long road route from Kolkata (5-7 days in transit), so the goods may "
+                             "have arrived late. The window still runs from the invoice (Neha, 25 Nov).")
             return _check("window", FAIL, f"Claimed {d} days after the invoice ({invoice_date:%d-%m-%Y}); the "
-                          f"limit is {limit} days.", ["TRANSIT_CLAIM_WINDOW_DAYS", "WINDOW_FROM"], notes)
+                          f"limit is {limit} days.",
+                          ["TRANSIT_CLAIM_WINDOW_DAYS", "TRANSIT_FLAG_IN_PROPORTION", "WINDOW_FROM"], notes)
         return _check("window", PASS, f"Claimed {d} days after the invoice ({invoice_date:%d-%m-%Y}), within "
                       f"{limit} days.", ["TRANSIT_CLAIM_WINDOW_DAYS", "WINDOW_FROM"], notes)
 
@@ -77,9 +78,10 @@ def invoice_check(ref: str, predates_data: bool, invoice_found: bool, stockist_o
     """§5.3 and §5.4. The invoice must be ours, to this stockist, and carry this batch."""
     if not ref:
         held = "was" if batch_invoiced_to_stockist else "was NOT"
-        return _check("invoice", PERSON, f"No invoice reference. This batch {held} invoiced to this stockist in "
-                      "our sales. It can pass only with a written Area Manager approval naming the claim "
-                      "number, which is not in the data.", ["NO_INVOICE_CONDITIONS", "INVOICE_REQUIRED"])
+        return _check("invoice", PERSON, f"No invoice reference, so Finance decides. This batch {held} invoiced to "
+                      "this stockist in our sales, and the quantity check compares the claim with what was "
+                      "invoiced. It can pass only with a written Area Manager approval naming the claim number.",
+                      ["NO_INVOICE_TO_FINANCE", "NO_INVOICE_CONDITIONS", "INVOICE_REQUIRED"])
     if predates_data:
         return _check("invoice", ESCALATE, f"Invoice {ref} is from before April 2024, outside the sales extract.",
                       ["SALES_DATA_START", "PREDATES_DATA_ESCALATE"])

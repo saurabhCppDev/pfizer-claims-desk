@@ -3,7 +3,7 @@
 status:
   policy    - written in a client document (doc, clause, page)
   confirmed - the client's answer in GitHub discussion 58 (who, date)
-  assumed   - our default until the client answers (see questions-to-ask.md, open items O1-O8)
+  assumed   - our own default where the client has not ruled (the 25 Nov answers closed open items O1-O8)
 
 Rules in agent/rules.py read their numbers from here. Change a value here, not in a rule.
 """
@@ -25,8 +25,13 @@ RULES = {
                 "after the expiry date are not accepted under any circumstances."},
     "TRANSIT_CLAIM_WINDOW_DAYS": {
         "value": 7, "status": "policy", "doc": POLICY, "clause": "§5.2", "page": 3,
-        "text": "Breakage in transit and short supply: within 7 days of the invoice.",
-        "open": "O4/O5: should it run from receipt (POD)? Asked in discussion 58, 25 Nov."},
+        "text": "Breakage in transit and short supply: within 7 days of the invoice."},
+    "TRANSIT_FLAG_IN_PROPORTION": {
+        "value": True, "status": "confirmed", "doc": D58, "clause": "Neha Bansal, 25 Nov", "page": None,
+        "text": "Keep the 7 days from the invoice and flag late claims, but keep it in proportion: breakage is tiny. "
+                "The real leakage is in expiry claims: the same stockist claiming the same batch twice, claims more "
+                "than 90 days after expiry, and quantities above what was invoiced. POD dates and transit times "
+                "are not in the pack."},
     "WINDOW_FROM": {
         "value": "claim_date", "status": "confirmed", "doc": D58, "clause": "Neha Bansal, 18 Nov", "page": None,
         "text": "Use the claim date; the window is measured from it. Ignore the month in the claim number."},
@@ -43,8 +48,12 @@ RULES = {
                   "written Area Manager approval naming the claim number"],
         "status": "confirmed", "doc": D58, "clause": "Neha Bansal, 20 Nov (on §5.4, page 3)", "page": None,
         "text": "A claim with no invoice reference can pass only if all three hold. An email that just says "
-                "'Approved.' isn't enough.",
-        "open": "O6: where written approvals are kept. Until answered, these claims always go to a person."},
+                "'Approved.' isn't enough."},
+    "NO_INVOICE_TO_FINANCE": {
+        "value": True, "status": "confirmed", "doc": D58, "clause": "Neha Bansal, 25 Nov", "page": None,
+        "text": "Send every claim without an invoice reference to Finance. Before it gets there, the tool checks "
+                "whether that batch was ever invoiced to that stockist and whether the claimed quantity is more "
+                "than was invoiced."},
     "QTY_LIMIT_INCLUDES_FREE": {
         "value": True, "status": "policy", "doc": POLICY, "clause": "§5.5", "page": 3,
         "text": "The quantity claimed for a batch must not exceed the packs of that batch Pfizer invoiced to "
@@ -77,8 +86,11 @@ RULES = {
     # ---- value and settlement
     "VALUE_AT_PTS": {
         "value": True, "status": "policy", "doc": POLICY, "clause": "§5.7", "page": 4,
-        "text": "Claims are valued at the PTS in force on the date of the claim.",
-        "open": "O2: PTS history. The extract shows one PTS per SKU for 30 months; current PTS used and flagged."},
+        "text": "Claims are valued at the PTS in force on the date of the claim."},
+    "CURRENT_PTS": {
+        "value": True, "status": "confirmed", "doc": D58, "clause": "Neha Bansal, 25 Nov", "page": None,
+        "text": "There is no PTS history in the extract. Use the current PTS and flag it: the April change is only "
+                "about 0.65%, so it changes no decision."},
     "CN_DAYS_FROM_CLAIM": {
         "value": 30, "status": "policy", "doc": POLICY, "clause": "§5.6", "page": 4,
         "text": "Commercial Finance approves and raises the credit note within 30 days of receipt of the claim."},
@@ -112,6 +124,7 @@ RULES = {
 }
 
 # Stockist states served over long road transit from Kolkata (Subhajit's interview; inbox 28 Aug and 9 Oct).
+# Used only for a note on late breakage claims; the window itself stays 7 days from the invoice (25 Nov).
 LONG_TRANSIT_STATES = {"Assam", "Odisha"}
 
 

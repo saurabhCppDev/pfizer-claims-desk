@@ -135,8 +135,10 @@ function rowsFor(view) {
   if (view === "decisions") return data && data.records ? data.records : data;
   if (view !== "pending" || !Array.isArray(data)) return data;
   let rows = state.filter === "all" ? data.slice() : data.filter((r) => outcome(r.outcome).short === state.filter);
+  // Riskiest first: expiry leakage and repeats before a breakage claim that is only late (Neha, 25 Nov).
+  const risk = (r) => (r.late_transit_only ? 1.5 : outcome(r.outcome).rank);
   const by = {
-    risk: (a, b) => outcome(a.outcome).rank - outcome(b.outcome).rank || (b.claim_value || 0) - (a.claim_value || 0),
+    risk: (a, b) => risk(a) - risk(b) || (b.claim_value || 0) - (a.claim_value || 0),
     value: (a, b) => (b.claim_value || 0) - (a.claim_value || 0),
     newest: (a, b) => parseDate(b.claim_date) - parseDate(a.claim_date),
   }[state.sort];
@@ -146,7 +148,7 @@ function rowsFor(view) {
 function rowHtml(view, r) {
   if (view === "pending") {
     return `<button class="row" data-href="#claim/${esc(r.claim_no)}" title="${esc(r.reason || "")}">${badge(r.outcome)}<span class="id">${esc(r.claim_no)}</span>`
-      + `<span class="amt">${inr0(r.claim_value)}</span><span class="sub">${esc(r.claim_date)} · ${esc(r.stockist_code)} · ${esc(r.sku_code)} · ${num(r.qty)} packs · ${esc(r.claim_type)}</span></button>`;
+      + `<span class="amt">${inr0(r.claim_value)}</span><span class="sub">${esc(r.claim_date)} · ${esc(r.stockist_code)} · ${esc(r.sku_code)} · ${num(r.qty)} packs · ${esc(r.claim_type)}${r.late_transit_only ? " · late only" : ""}</span></button>`;
   }
   if (view === "inbox") {
     const first = r.outcomes && r.outcomes.length ? badge(r.outcomes.slice().sort((a, b) => outcome(a).rank - outcome(b).rank)[0])

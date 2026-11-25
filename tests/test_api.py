@@ -71,6 +71,13 @@ def test_queue_rows_carry_the_tools_verdict_without_flooding_the_logs():
     assert not [l for l in lines if l["event"] == "step"]                 # bulk work is quiet
 
 
+def test_a_reject_that_is_only_a_late_breakage_claim_is_marked_so_it_sorts_lower():
+    from agent import queue
+    v = queue.claim_verdicts(["CLM-2609-04352", "CLM-2609-02999"])
+    assert v["CLM-2609-04352"]["outcome"] == "Recommend reject" and v["CLM-2609-04352"]["late_transit_only"]
+    assert v["CLM-2609-02999"]["outcome"] == "Recommend reject" and not v["CLM-2609-02999"]["late_transit_only"]
+
+
 def test_inbox_rows_carry_results_from_the_cache():
     rows = client.get("/api/emails", params={"with_results": True}).json()
     by = {r["email_id"]: r for r in rows}

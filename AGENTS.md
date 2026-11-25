@@ -74,6 +74,7 @@ safe miss / wrong) and writes results.md; `tests/test_check_set.py` fails the bu
 Run both after every change.
 
 ## Current task
-Observability added: JSON logs with request ids, step timing, model-call log, version stamps on
-answers and audit records, daily model-call cap, optional LangSmith, CI. Deployed at
-https://pfizer-claims-desk.vercel.app (Neon Postgres for reviews).
+Client answers of 25 Nov (discussion 58) applied: every no-invoice claim goes to Finance after the batch and
+quantity checks; late breakage/short-supply claims are flagged but sort after expiry leakage and repeats;
+current PTS confirmed. config.py has no open items left. Deployed at https://pfizer-claims-desk.vercel.app
+(Neon Postgres for reviews; work-queue UI, dark by default).

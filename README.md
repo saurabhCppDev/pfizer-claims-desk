@@ -29,7 +29,7 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | Route | What it returns |
 |---|---|
 | `GET /api/health` | ok, whether the model key is set, rows loaded |
-| `GET /api/claims?status=Pending` | the claims queue, newest first |
+| `GET /api/claims?status=Pending` | the claims queue, newest first; `with_outcome=true` adds each claim's verdict, first reason and `late_transit_only` (a reject that is only a late breakage or short-supply claim) |
 | `GET /api/claims/{claim_no}` | recommendation, each check with its clause and evidence rows; 404 if not found |
 | `GET /api/emails` | the claims mailbox extract |
 | `GET /api/emails/{email_id}` | one inbox email: lines checked, flags, draft reply |
@@ -42,6 +42,8 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `GET /api/audit`, `GET /api/audit.csv` | every decision with its checks, clauses and evidence rows |
 | `GET /api/logs/recent?request_id=` | this instance's recent log lines, for one request or all |
 | `GET /api/cleaning-log` | every cleaning step applied to the data |
+
+**Queue order (Riskiest first):** recommended rejects on expiry claims, then claims that need a person (repeats, no invoice reference), then rejects that are only a late breakage or short-supply claim, then the rest; highest value first within each. The client's answer of 25 Nov: flag late transit claims but keep them in proportion, because the real leakage is repeats, claims more than 90 days after expiry and quantities above what was invoiced.
 
 ## Observability
 

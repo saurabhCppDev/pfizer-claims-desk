@@ -8,10 +8,19 @@ import threading
 import time
 
 from agent import obs
+from agent import rules as R
 
 _LOCK = threading.Lock()
 _CLAIMS: dict[str, dict] = {}
 _INBOX: dict | None = None
+
+
+def late_transit_only(result: dict) -> bool:
+    """A reject whose only failed check is the 7-day window on a breakage or short-supply claim. Flagged, but
+    kept in proportion (Neha, 25 Nov): it sorts after the expiry leakage and the repeats."""
+    failed = [c["check"] for c in result["checks"] if c["status"] == R.FAIL]
+    return (result["decision"]["outcome"] == "Recommend reject" and failed == ["window"]
+            and (result["claim"] or {}).get("claim_type") in R.TRANSIT_TYPES)
 
 
 def claim_verdicts(claim_nos: list[str]) -> dict[str, dict]:
@@ -22,8 +31,10 @@ def claim_verdicts(claim_nos: list[str]) -> dict[str, dict]:
         with _LOCK, obs.quiet():
             for cn in missing:
                 if cn not in _CLAIMS:
-                    d = check_claim(cn)["decision"]
-                    _CLAIMS[cn] = {"outcome": d["outcome"], "reason": (d.get("reasons") or [""])[0][:200]}
+                    r = check_claim(cn)
+                    d = r["decision"]
+                    _CLAIMS[cn] = {"outcome": d["outcome"], "reason": (d.get("reasons") or [""])[0][:200],
+                                   "late_transit_only": late_transit_only(r)}
         obs.log("queue_verdicts", computed=len(missing), ms=round((time.perf_counter() - t0) * 1000, 1))
     return {c: _CLAIMS[c] for c in claim_nos if c in _CLAIMS}
 

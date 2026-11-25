@@ -59,12 +59,17 @@ def test_transit_claim_window_is_7_days_from_invoice():
 def test_long_transit_stockist_gets_a_note_but_still_fails():
     r = transit(9, long_transit=True)
     assert r["status"] == R.FAIL
-    assert "long road route" in r["notes"][0]
+    assert "long road route" in r["notes"][0] and "still runs from the invoice" in r["notes"][0]
+
+
+def test_late_transit_claim_cites_the_keep_it_in_proportion_answer():
+    assert "TRANSIT_FLAG_IN_PROPORTION" in [c["rule"] for c in transit(8)["cite"]]
 
 
 def test_transit_claim_without_invoice_goes_to_person():
     r = R.window_check("Short supply", INV, has_invoice_ref=False)
     assert r["status"] == R.PERSON
+    assert "NO_INVOICE_TO_FINANCE" in [c["rule"] for c in r["cite"]]
 
 
 def test_transit_claim_on_old_invoice_is_escalated():
@@ -84,7 +89,9 @@ def test_invoice_that_matches_passes():
 
 
 def test_no_invoice_reference_always_needs_a_person():
-    assert inv(ref="")["status"] == R.PERSON
+    r = inv(ref="")
+    assert r["status"] == R.PERSON and "Finance decides" in r["detail"]
+    assert r["cite"][0]["rule"] == "NO_INVOICE_TO_FINANCE" and r["cite"][0]["status"] == "confirmed"
     assert "was NOT invoiced" in inv(ref="", batch_invoiced_to_stockist=False)["detail"]
 
 
