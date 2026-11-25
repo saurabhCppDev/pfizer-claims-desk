@@ -1,337 +1,580 @@
-const $ = (s) => document.querySelector(s);
-const $$ = (s) => [...document.querySelectorAll(s)];
-const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const rs = (v) => (v == null ? "-" : "₹" + Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 }));
-const num = (v) => (v == null ? "-" : Number(v).toLocaleString("en-IN"));
+"use strict";
+/* Claims desk page. Plain JavaScript, no framework.
+   Queue on the left (the tool's verdict on every row), the claim on the right, the review bar at the bottom.
+   Every view has its own address (#claim/…, #email/…, #review/…), so Back works and links can be shared. */
 
-let lastPasted = null;
-const OUTCOME_CLASS = {
-  "Approve": "ok", "Recommend reject": "bad", "Needs a person": "warn",
-  "Escalate: data predates the extract": "info", "Not found": "info",
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Money: exact paise in the detail (always two decimals when not whole), whole rupees in the queue lists.
+const inr = (v) => (v == null || v === "" ? "–" : "₹" + Number(v).toLocaleString("en-IN", { minimumFractionDigits: Number(v) % 1 ? 2 : 0, maximumFractionDigits: 2 }));
+const inr0 = (v) => (v == null || v === "" ? "–" : "₹" + Math.round(Number(v)).toLocaleString("en-IN"));
+const num = (v) => (v == null || v === "" ? "–" : Number(v).toLocaleString("en-IN"));
+const icon = (name, cls = "") => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode: fine */ } },
 };
 
-// ---------- shared pieces
-function citeHtml(cites) {
-  return (cites || []).map((c) => `
-    <div class="cite"><b>${esc(c.where)}</b> <span class="tag ${esc(c.status)}">${esc(c.status)}</span>
-      <div class="muted">${esc(c.source)}</div>
-      <div>${esc(c.text)}</div>
-      ${c.open ? `<div class="open">Open: ${esc(c.open)}</div>` : ""}
-    </div>`).join("");
+const OUTCOMES = {
+  "Recommend reject": { c: "bad-c", i: "reject", short: "Reject", rank: 0 },
+  "Needs a person": { c: "warn-c", i: "person", short: "Person", rank: 1 },
+  "Escalate: data predates the extract": { c: "info-c", i: "escalate", short: "Escalate", rank: 2 },
+  "Approve": { c: "ok-c", i: "approve", short: "Approve", rank: 3 },
+  "Not found": { c: "neutral-c", i: "alert", short: "Not found", rank: 4 },
+};
+const STATUS = {
+  pass: { c: "st-pass", i: "approve", label: "Pass" }, fail: { c: "st-fail", i: "reject", label: "Fail" },
+  person: { c: "st-person", i: "person", label: "Person" }, escalate: { c: "st-escalate", i: "escalate", label: "Escalate" },
+};
+const DECISIONS = [["approve", "Approve", "a", "approve"], ["reject", "Reject", "r", "reject"],
+                   ["hold", "Hold", "h", "escalate"], ["ask_stockist", "Ask stockist", "s", "mail"]];
+const outcome = (o) => OUTCOMES[o] || { c: "neutral-c", i: "alert", short: o || "?", rank: 9 };
+const badge = (o, short = true) => { const x = outcome(o); return `<span class="badge ${x.c}">${icon(x.i)}${esc(short ? x.short : o)}</span>`; };
+
+const state = { view: "pending", filter: "all", sort: store.get("sort") || "risk", data: {}, strips: {}, lastPasted: null };
+
+/* ---------- talking to the API */
+async function api(url, opts) {
+  let r;
+  try { r = await fetch(url, opts); } catch (e) { return { ok: false, status: 0, body: { error: "Can't reach the server. Check your connection." }, rid: null }; }
+  let body;
+  try { body = await r.json(); } catch (e) { body = { error: `The server answered ${r.status} without JSON.` }; }
+  return { ok: r.ok, status: r.status, body, rid: r.headers.get("X-Request-ID") };
+}
+const post = (url, data) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+
+function toast(msg, kind = "") {
+  const t = document.createElement("div");
+  t.className = "t " + kind;
+  t.innerHTML = msg;
+  $("#toast").append(t);
+  setTimeout(() => t.remove(), 3500);
 }
 
-function evidenceHtml(ev) {
-  if (!ev || !ev.length) return "";
-  return `<table class="ev"><thead><tr><th>File</th><th>Row</th><th>Values used</th></tr></thead><tbody>${
-    ev.map((e) => `<tr><td>${esc(e.file)}</td><td>${e.row ?? esc(e.id ?? "-")}</td><td>${
-      Object.entries(e.values || {}).map(([k, v]) => `<span class="kv">${esc(k)}: <b>${esc(v ?? "blank")}</b></span>`).join(" ")
-    }</td></tr>`).join("")}</tbody></table>`;
+/* ---------- top bar */
+async function loadHealth() {
+  const { ok, body: h } = await api("/api/health");
+  const chip = (kind, text, title, keep = false) => `<span class="chip ${kind} ${keep ? "keep" : ""}" title="${esc(title)}"><span class="dot"></span>${esc(text)}</span>`;
+  if (!ok) { $("#health").innerHTML = chip("bad", "Server problem", "The health check failed", true); return; }
+  const db = h.reviews_store === "postgres" ? ["ok", "Reviews saved"] : h.reviews_store === "sqlite" ? ["ok", "Reviews local"]
+    : String(h.reviews_store).startsWith("sqlite") ? ["warn", "Reviews temporary"] : ["bad", "Review store error"];
+  const used = h.model_calls_today, cap = h.model_calls_cap;
+  const m = used >= cap ? "bad" : used >= cap * 0.8 ? "warn" : "ok";
+  $("#health").innerHTML = chip(db[0], db[1], `Review store: ${h.reviews_store}`)
+    + chip(m, `Model ${used}/${cap} today`, `Model ${h.versions.model}; cap per UTC day`)
+    + chip("", h.versions.code, `Code version ${h.versions.code} · prompt ${h.versions.prompt} · rules ${h.versions.rules} · data ${h.versions.data}`);
 }
 
-function checksHtml(checks, skip = []) {
-  return (checks || []).filter((ch) => !skip.includes(ch.check)).map((ch) => `
-    <details class="check" ${ch.status !== "pass" ? "open" : ""}>
-      <summary><span class="pill ${esc(ch.status)}">${esc(ch.status)}</span> <b>${esc(ch.check)}</b> ${esc(ch.detail)}</summary>
-      ${(ch.notes || []).length ? `<ul class="notes">${ch.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-      <div class="cites">${citeHtml(ch.cite)}</div>
-      ${evidenceHtml(ch.evidence)}
-    </details>`).join("");
+const THEMES = [["auto", "auto", "follow the system"], ["light", "sun", "light"], ["dark", "moon", "dark"]];
+function applyTheme(name) {
+  const t = THEMES.find((x) => x[0] === name) || THEMES[0];
+  if (t[0] === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t[0];
+  $("#theme").innerHTML = icon(t[1]);
+  $("#theme").setAttribute("aria-label", `Theme: ${t[2]}. Click to change.`);
+  store.set("theme", t[0]);
 }
 
-function decisionHtml(d, small = false) {
-  const cls = OUTCOME_CLASS[d.outcome] || "info";
-  return `<div class="decision ${cls} ${small ? "small" : ""}">
-    <div class="outcome">${esc(d.outcome)}</div>
-    <div class="by">${esc(d.decided_by)}</div>
-    <ul>${(d.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
-    ${d.money && d.money.note ? `<p class="money">${esc(d.money.note)}</p>` : ""}
-  </div>`;
+/* ---------- queues */
+const VIEWS = ["pending", "inbox", "reviews", "decisions"];
+const LOADERS = {
+  pending: () => api("/api/claims?status=Pending&limit=500&with_outcome=true"),
+  inbox: () => api("/api/emails?with_results=true"),
+  reviews: () => api("/api/reviews"),
+  decisions: () => api("/api/audit"),
+};
+
+async function load(view, force = false) {
+  if (state.data[view] && !force) return state.data[view];
+  const { ok, body } = await LOADERS[view]();
+  state.data[view] = ok ? (view === "decisions" ? body : body) : { error: body.error || "Couldn't load this list." };
+  updateCounts();
+  return state.data[view];
+}
+
+function updateCounts() {
+  const set = (id, v) => { $(id).textContent = v == null ? "" : v; };
+  const p = state.data.pending, i = state.data.inbox, r = state.data.reviews;
+  set("#c-pending", Array.isArray(p) ? p.length : null);
+  set("#c-inbox", Array.isArray(i) ? i.length : null);
+  set("#c-reviews", Array.isArray(r) ? r.length : null);
+}
+
+function setView(view) {
+  state.view = view;
+  $$(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
+  renderToolbar();
+  renderList();
+}
+
+function renderToolbar() {
+  const tb = $("#toolbar");
+  if (state.view === "pending") {
+    const rows = Array.isArray(state.data.pending) ? state.data.pending : [];
+    const n = (s) => rows.filter((r) => outcome(r.outcome).short === s).length;
+    const f = (key, label, ic) => `<button class="filter" data-filter="${key}" aria-pressed="${state.filter === key}">${ic ? icon(ic) : ""}${label}${rows.length ? ` <span class="num">${key === "all" ? rows.length : n(key)}</span>` : ""}</button>`;
+    tb.innerHTML = f("all", "All") + f("Reject", "Reject", "reject") + f("Person", "Person", "person") + f("Escalate", "Escalate", "escalate") + f("Approve", "Approve", "approve")
+      + `<label class="sr" for="sort">Sort</label><select id="sort"><option value="risk">Riskiest first</option><option value="value">Highest value</option><option value="newest">Newest</option></select>`;
+    $("#sort").value = state.sort;
+  } else if (state.view === "inbox") {
+    tb.innerHTML = `<a class="btn sm" href="#inbox-summary">${icon("list")}Check all</a><a class="btn sm" href="#paste">${icon("mail")}Paste an email</a>`
+      + `<span class="muted small" style="margin-left:auto">claim_emails.csv</span>`;
+  } else if (state.view === "reviews") {
+    tb.innerHTML = `<span class="muted small">Claims waiting for a person, oldest first</span><button class="btn sm" data-refresh="reviews" style="margin-left:auto">Refresh</button>`;
+  } else {
+    tb.innerHTML = `<a class="btn sm" href="#decisions">${icon("list")}Summary</a><a class="btn sm" href="/api/audit.csv">${icon("download")}Audit log (CSV)</a>`;
+  }
+}
+
+const parseDate = (d) => { const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(d || ""); return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : 0; };
+
+function rowsFor(view) {
+  const data = state.data[view];
+  if (view === "decisions") return data && data.records ? data.records : data;
+  if (view !== "pending" || !Array.isArray(data)) return data;
+  let rows = state.filter === "all" ? data.slice() : data.filter((r) => outcome(r.outcome).short === state.filter);
+  const by = {
+    risk: (a, b) => outcome(a.outcome).rank - outcome(b.outcome).rank || (b.claim_value || 0) - (a.claim_value || 0),
+    value: (a, b) => (b.claim_value || 0) - (a.claim_value || 0),
+    newest: (a, b) => parseDate(b.claim_date) - parseDate(a.claim_date),
+  }[state.sort];
+  return rows.sort(by);
+}
+
+function rowHtml(view, r) {
+  if (view === "pending") {
+    return `<button class="row" data-href="#claim/${esc(r.claim_no)}" title="${esc(r.reason || "")}">${badge(r.outcome)}<span class="id">${esc(r.claim_no)}</span>`
+      + `<span class="amt">${inr0(r.claim_value)}</span><span class="sub">${esc(r.claim_date)} · ${esc(r.stockist_code)} · ${esc(r.sku_code)} · ${num(r.qty)} packs · ${esc(r.claim_type)}</span></button>`;
+  }
+  if (view === "inbox") {
+    const first = r.outcomes && r.outcomes.length ? badge(r.outcomes.slice().sort((a, b) => outcome(a).rank - outcome(b).rank)[0])
+      : r.error ? `<span class="badge bad-c">${icon("alert")}Error</span>`
+      : `<span class="badge neutral-c">${icon("mail")}${esc({ status: "Status", route: "Routed", needs_details: "Details" }[r.answer] || "Email")}</span>`;
+    const more = r.outcomes && r.outcomes.length > 1 ? `<span class="muted small">${r.outcomes.length} lines</span>` : "";
+    return `<button class="row" data-href="#email/${esc(r.email_id)}">${first}<span class="id">${esc(r.email_id)}</span><span class="amt muted small">${esc(r.received_date)}</span>`
+      + `<span class="sub">${esc(r.subject || "(no subject)")} · ${esc(r.from_name)} ${more}</span></button>`;
+  }
+  if (view === "reviews") {
+    return `<button class="row" data-href="#review/${esc(r.thread_id)}">${badge(r.recommendation)}<span class="id">${esc(r.ref)}</span>`
+      + `<span class="amt">${inr0(r.claim_value)}</span><span class="sub">${esc(r.source)} · ${esc(r.stockist_code || "?")} · ${esc(r.sku_code || "?")} · opened ${esc(r.opened)}</span></button>`;
+  }
+  const ok = r.decision === "Approve";
+  return `<button class="row" data-href="#review/${esc(r.thread_id)}"><span class="badge ${ok ? "ok-c" : "bad-c"}">${icon(ok ? "approve" : "reject")}${esc(r.decision)}</span>`
+    + `<span class="id">${esc(r.ref)}</span><span class="amt">${inr0(r.to_reverse_inr || r.blocked_inr || r.approved_inr || r.claim_value)}</span>`
+    + `<span class="sub">${esc(r.reviewer)} · ${esc(r.decided_at)}${r.override ? " · override" : ""}</span></button>`;
+}
+
+async function renderList() {
+  const view = state.view, list = $("#list");
+  if (!state.data[view]) {
+    list.innerHTML = Array.from({ length: 8 }, () => `<li class="row" aria-hidden="true"><span class="skel" style="width:64px;height:22px"></span><span class="skel" style="height:14px;width:70%"></span><span class="skel" style="height:14px;width:56px"></span></li>`).join("");
+    list.setAttribute("aria-busy", "true");
+    await load(view);
+    list.removeAttribute("aria-busy");
+    if (state.view !== view) return;
+    if (view === "pending") renderToolbar();
+  }
+  const rows = rowsFor(view);
+  if (!Array.isArray(rows)) { list.innerHTML = `<li class="empty"><h2>Couldn't load this list</h2><p>${esc((rows || {}).error)}</p></li>`; return; }
+  if (!rows.length) {
+    const msg = { pending: "No pending claims match this filter.", reviews: "Nothing is waiting for a person.", decisions: "No decisions yet. Open a review from any claim.", inbox: "The mailbox is empty." }[view];
+    list.innerHTML = `<li class="empty">${icon("list")}<h2>All clear</h2><p>${msg}</p></li>`;
+    return;
+  }
+  list.innerHTML = rows.map((r) => `<li>${rowHtml(view, r)}</li>`).join("");
+  markCurrent();
+}
+
+function markCurrent() {
+  $$("#list .row").forEach((b) => b.setAttribute("aria-current", String(b.dataset.href === location.hash)));
+}
+
+function move(delta) {
+  const rows = $$("#list button.row");
+  if (!rows.length) return;
+  const i = rows.findIndex((r) => r.getAttribute("aria-current") === "true");
+  const next = rows[Math.max(0, Math.min(rows.length - 1, i < 0 ? 0 : i + delta))];
+  next.focus();
+  next.scrollIntoView({ block: "nearest" });
+  go(next.dataset.href);
+}
+
+/* ---------- shared detail pieces */
+function go(href) { if (location.hash === href) route(); else location.hash = href; }
+const back = () => `<button class="btn sm back" data-back>${icon("back")}Queue</button>`;
+const skeleton = () => `<div class="pane">${back()}<span class="skel" style="width:220px;height:26px;margin-bottom:14px"></span>`
+  + `<span class="skel" style="height:96px;margin-bottom:16px"></span><span class="skel" style="height:120px;margin-bottom:16px"></span><span class="skel" style="height:64px"></span></div>`;
+const detail = (html) => { $("#detail").innerHTML = html; $("#detail").scrollTop = 0; };
+const errorView = (msg, rid) => detail(`<div class="pane">${back()}<div class="banner bad-c">${icon("alert")}<div class="title">Something went wrong</div>`
+  + `<div><p style="margin:4px 0 0">${esc(msg)}</p>${rid ? `<p class="small">Error id <code>${esc(rid)}</code> · <button class="link show-steps" data-rid="${esc(rid)}">Show steps</button></p><div class="steps"></div>` : ""}</div></div></div>`);
+
+function banner(d) {
+  const o = outcome(d.outcome);
+  return `<div class="banner ${o.c}" role="status">${icon(o.i)}<div class="title">${esc(d.outcome)}</div><div class="by">${esc(d.decided_by || "")}</div>`
+    + `<div><ul>${(d.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${d.money && d.money.note ? `<p class="money">${esc(d.money.note)}</p>` : ""}</div></div>`;
+}
+
+function facts(items) {
+  return `<dl class="card facts">${items.filter(Boolean).map(([k, v]) => `<div class="fact"><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
 }
 
 function claimFacts(c, money = {}) {
-  return `<dl>
-    <dt>Date</dt><dd>${esc(c.claim_date)}</dd>
-    <dt>Type</dt><dd>${esc(c.claim_type)}</dd>
-    <dt>Stockist</dt><dd>${esc(c.stockist_code)} (${esc(c.cnf_code)})</dd>
-    <dt>SKU / batch</dt><dd>${esc(c.sku_code)} / ${esc(c.batch_no)}</dd>
-    <dt>Quantity</dt><dd>${num(c.qty)} packs</dd>
-    <dt>Claim value</dt><dd>${rs(c.claim_value)}${money.claim_value_filled ? ' <span class="tag assumed">filled as qty × PTS</span>' : ""}</dd>
-    <dt>Invoice ref</dt><dd>${esc(c.original_invoice_ref) || '<span class="muted">none</span>'}</dd>
-    <dt>Status</dt><dd>${esc(c.status)}${c.credit_note_no ? ` · ${esc(c.credit_note_no)} · ${rs(c.credit_value)}` : ""}</dd>
-  </dl>`;
+  return facts([
+    ["Claim date", esc(c.claim_date)], ["Type", esc(c.claim_type)], ["Stockist", `<span class="mono">${esc(c.stockist_code)}</span> · ${esc(c.cnf_code)}`],
+    ["SKU / batch", `<span class="mono">${esc(c.sku_code)} / ${esc(c.batch_no)}</span>`], ["Quantity", `<span class="num">${num(c.qty)}</span> packs`],
+    ["Claim value", `<span class="num">${inr(c.claim_value)}</span>${money.claim_value_filled ? ' <span class="tag assumed">qty × PTS</span>' : ""}`],
+    ["Invoice ref", c.original_invoice_ref ? `<span class="mono">${esc(c.original_invoice_ref)}</span>` : '<span class="muted">none</span>'],
+    ["Register status", `${esc(c.status)}${c.credit_note_no ? `<div class="small mono">${esc(c.credit_note_no)} · ${inr(c.credit_value)}</div>` : ""}`],
+  ]);
 }
 
-const busy = (text) => { $("#result").innerHTML = `<p class="placeholder">${esc(text)}</p>`; };
-const fail = (msg, rid) => { $("#result").innerHTML = `<div class="decision bad"><div class="outcome">Error</div><p>${esc(msg)}</p>${rid ? `<p class="small">Error id: <code>${esc(rid)}</code> ${stepsLink(rid)}</p>` : ""}</div>`; };
-
-async function getJSON(url, opts) {
-  const r = await fetch(url, opts);
-  const body = await r.json();
-  return { ok: r.ok, status: r.status, body, rid: r.headers.get("X-Request-ID") };
+function cites(list) {
+  return `<div class="cites">${(list || []).map((c) => `<div class="cite"><b>${esc(c.where)}</b> <span class="tag ${esc(c.status)}">${esc(c.status)}</span>`
+    + `<div class="muted">${esc(c.source)}</div><div>${esc(c.text)}</div>${c.open ? `<div class="open">Open: ${esc(c.open)}</div>` : ""}</div>`).join("")}</div>`;
 }
 
-const stepsLink = (rid) => rid ? `<button class="link show-steps" data-rid="${esc(rid)}">Show steps</button>` : "";
+function evidence(ev) {
+  if (!ev || !ev.length) return `<p class="muted small">No data rows needed for this check.</p>`;
+  return `<div class="table-wrap"><table class="grid"><thead><tr><th>File</th><th>Row</th><th>Values used</th></tr></thead><tbody>${ev.map((e) =>
+    `<tr><td class="mono">${esc(e.file)}</td><td class="mono num">${e.row != null ? e.row : esc(e.id || "–")}</td><td>${Object.entries(e.values || {}).map(([k, v]) =>
+      `<span class="kv"><span>${esc(k)}</span> <b>${esc(v == null ? "blank" : v)}</b></span>`).join("")}</td></tr>`).join("")}</tbody></table></div>`;
+}
 
-// Which code, model, prompt, rules and data produced this screen, and the request id to find its logs.
+function checkBody(c) {
+  return `<p class="detail-text">${esc(c.detail)}</p>${(c.notes || []).length ? `<ul class="notes">${c.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}`
+    + cites(c.cite) + evidence(c.evidence);
+}
+
+let stripSeq = 0;
+function strip(checks) {
+  if (!checks || !checks.length) return "";
+  const id = "s" + (++stripSeq);
+  state.strips[id] = checks;
+  const sel = Math.max(0, checks.findIndex((c) => c.status !== "pass"));
+  return `<div class="strip" data-strip="${id}">${checks.map((c, i) => {
+    const s = STATUS[c.status] || STATUS.person;
+    return `<button class="check-tab ${s.c}" data-i="${i}" aria-expanded="${i === sel}" aria-controls="${id}-body">${icon(s.i)}<b>${esc(c.check)}</b><span>${s.label}</span></button>`;
+  }).join("")}</div><div class="card check-body" id="${id}-body">${checkBody(checks[sel])}</div>`;
+}
+
 function footer(r) {
   const v = r.versions || {};
-  return `<p class="muted foot">Request <code>${esc(r.request_id)}</code> · code ${esc(v.code)} · model ${esc(v.model)} · prompt ${esc(v.prompt)} · rules ${esc(v.rules)} · data ${esc(v.data)} ${stepsLink(r.request_id)}</p><div class="steps"></div>`;
+  return `<p class="foot"><span>Request <code>${esc(r.request_id)}</code></span><span>code ${esc(v.code)}</span><span>model ${esc(v.model)}</span>`
+    + `<span>prompt ${esc(v.prompt)}</span><span>rules ${esc(v.rules)}</span><span>data ${esc(v.data)}</span>`
+    + `<button class="link show-steps" data-rid="${esc(r.request_id)}">Show steps</button></p><div class="steps"></div>`;
 }
 
-// ---------- register claims
-function renderClaim(r) {
+/* ---------- views */
+async function openClaim(claimNo) {
+  detail(skeleton());
+  const { body: r, rid } = await api(`/api/claims/${encodeURIComponent(claimNo)}`);
+  if (!r || !r.decision) return errorView((r && r.error) || "No answer from the server.", (r && r.error_id) || rid);
+  if (!r.claim) return detail(`<div class="pane">${back()}${banner(r.decision)}${footer(r)}</div>`);
   const c = r.claim;
-  $("#result").innerHTML = decisionHtml(r.decision) + (c ? `
-    <div class="claim"><h2>${esc(c.claim_no)} <span class="muted">expiry_claims.csv row ${c.row}</span></h2>${claimFacts(c, r.decision.money)}</div>`
-      + reviewSlot({ claim_no: c.claim_no }, r.decision.outcome) : "")
-    + checksHtml(r.checks) + `<p class="muted foot">Model calls: ${r.model_calls}. Every rule above is plain code with a test.</p>` + footer(r);
+  detail(`<div class="pane">${back()}<div class="head"><div><h1>${esc(c.claim_no)}</h1>`
+    + `<div class="meta">Register claim · expiry_claims.csv row ${c.row} · ${esc(c.claim_type)} · ${num(c.qty)} packs of ${esc(c.sku_code)}</div></div></div>`
+    + banner(r.decision) + claimFacts(c, r.decision.money)
+    + `<div class="section-title">${icon("steps")}Checks · plain code, each with a test · ${r.model_calls} model calls</div>` + strip(r.checks)
+    + footer(r) + `</div><div class="actionbar" id="actionbar"></div>`);
+  mountReview($("#actionbar"), { claim_no: c.claim_no }, `register:${c.claim_no}`, r.decision.outcome);
 }
 
-async function checkClaim(claimNo) {
-  claimNo = claimNo.trim().toUpperCase();
-  if (!claimNo) return;
-  $("#claim").value = claimNo;
-  busy(`Checking ${claimNo}…`);
-  try {
-    const { body, rid } = await getJSON(`/api/claims/${encodeURIComponent(claimNo)}`);
-    if (!body.decision) { fail(body.error || body.detail || "No answer", body.error_id || rid); return; }
-    renderClaim(body);
-  } catch (e) { fail(e.message); }
+async function openEmail(emailId, pasted) {
+  detail(skeleton());
+  const res = pasted ? await post("/api/emails/check", pasted) : await api(`/api/emails/${encodeURIComponent(emailId)}`);
+  const r = res.body;
+  if (!res.ok) return errorView(r.error || "No answer from the server.", r.error_id || res.rid);
+  renderEmail(r, pasted);
 }
 
-async function loadQueue() {
-  try {
-    const { body: rows } = await getJSON("/api/claims?status=Pending&limit=400");
-    $("#queue-count").textContent = `${rows.length} claims`;
-    $("#queue").innerHTML = rows.map((c) => `
-      <li><button data-claim="${esc(c.claim_no)}">
-        <span class="cn">${esc(c.claim_no)}</span>
-        <span class="muted">${esc(c.claim_date)} · ${esc(c.stockist_code)} · ${esc(c.sku_code)}</span>
-        <span class="amt">${num(c.qty)} packs · ${rs(c.claim_value)}</span>
-      </button></li>`).join("");
-  } catch (e) { $("#queue").innerHTML = `<li class="muted">Could not load the queue: ${esc(e.message)}</li>`; }
-}
-
-// ---------- emails
-function metaLine(m) {
-  if (!m) return "";
-  const t = m.tokens || {};
-  return m.cached
-    ? `Read by ${esc(m.model)} on ${esc(m.parsed_at)} (cached: 0 model calls now)`
-    : `Read by ${esc(m.model)}: 1 model call, ${num(t.total_tokens)} tokens, ${m.seconds}s`;
-}
-
-function renderEmail(r) {
-  const e = r.email, a = r.answer;
-  const emailLevel = (r.email_checks || []).map((c) => c.check);
-  let html = `<div class="email">
-      <h2>${esc(e.subject) || "(no subject)"} <span class="muted">${esc(e.email_id)} · ${esc(e.received_date)}</span></h2>
-      <div class="muted">From ${esc(e.from_name)} · read as <b>${esc((r.kind || "").replaceAll("_", " "))}</b></div>
-      <pre class="body">${esc(e.body)}</pre>
-      <div class="muted small">${metaLine(r.meta)}</div>
-    </div>`;
-  html += checksHtml(r.email_checks);
+function renderEmail(r, pasted) {
+  const e = r.email, m = r.meta || {}, a = r.answer;
+  const emailLevel = new Set((r.email_checks || []).map((c) => c.check));
+  const meta = m.cached ? `Read by ${esc(m.model)} on ${esc(m.parsed_at)} · cached, 0 model calls now`
+    : `Read by ${esc(m.model)} · 1 model call · ${num((m.tokens || {}).total_tokens)} tokens · ${esc(m.seconds)} s`;
+  let html = `<div class="pane">${back()}<div class="head"><div><h1 class="text">${esc(e.subject || "(no subject)")}</h1>`
+    + `<div class="meta"><span class="mono">${esc(e.email_id)}</span> · ${esc(e.received_date)} · from ${esc(e.from_name)}</div></div>`
+    + `<div class="right"><span class="badge neutral-c">${icon("mail")}${esc(String(r.kind || "").replaceAll("_", " "))}</span></div></div>`
+    + `<pre class="quote">${esc(e.body)}</pre><p class="muted small" style="margin-top:-6px">${icon("chip")} ${meta}</p>`;
+  if ((r.email_checks || []).length) html += `<div class="section-title">${icon("shield")}Reading the email</div>` + strip(r.email_checks);
   if (a && a.type === "status") {
-    html += `<h3>Claim status</h3><table class="ev"><thead><tr><th>Claim</th><th>Status</th><th>Credit note</th><th>Row</th></tr></thead><tbody>${
-      a.claims.map((c) => `<tr><td>${esc(c.claim_no)}</td><td>${esc(c.status)}</td><td>${esc(c.credit_note_no || "-")} ${c.credit_value != null ? rs(c.credit_value) : ""}</td><td>${c.row ? `expiry_claims.csv ${c.row}` : "-"}</td></tr>`).join("")}</tbody></table>`;
+    html += `<div class="section-title">${icon("list")}Claim status</div><div class="table-wrap"><table class="grid"><thead><tr><th>Claim</th><th>Status</th><th>Credit note</th><th>Row</th></tr></thead><tbody>`
+      + a.claims.map((c) => `<tr><td class="mono">${esc(c.claim_no)}</td><td>${esc(c.status)}</td><td class="mono">${esc(c.credit_note_no || "–")} ${c.credit_value != null ? inr(c.credit_value) : ""}</td><td class="mono">${c.row ? "expiry_claims.csv " + c.row : "–"}</td></tr>`).join("")
+      + `</tbody></table></div>`;
   } else if (a && a.type === "route") {
-    html += `<div class="decision info small"><div class="outcome">Not a claim</div><p>Topic: ${esc(a.topic)}. Route to ${esc(a.owner)}.</p></div>`;
+    html += `<div class="banner info-c">${icon("mail")}<div class="title">Not a claim</div><div class="by">Topic: ${esc(a.topic)}</div><div><p style="margin:4px 0 0">Route to ${esc(a.owner)}.</p></div></div>`;
   } else if (a && a.type === "needs_details") {
-    html += `<div class="decision warn small"><div class="outcome">Needs details</div><p>${esc(a.text)}</p></div>`;
+    html += `<div class="banner warn-c">${icon("person")}<div class="title">Needs details</div><div class="by">Not logged yet</div><div><p style="margin:4px 0 0">${esc(a.text)}</p></div></div>`;
   }
   (r.lines || []).forEach((ln) => {
     const w = ln.as_written || {};
-    html += `<div class="line"><h3>Line ${ln.line_no}: ${esc(w.product_as_written || "?")}, batch ${esc(w.batch_as_written || "not given")}, ${num(w.quantity)} ${esc(w.unit_as_written || "")}</h3>
-      ${decisionHtml(ln.decision, true)}
-      ${reviewSlot(e.email_id === "PASTED" ? { email: lastPasted, line_no: ln.line_no } : { email_id: e.email_id, line_no: ln.line_no }, ln.decision.outcome)}
-      ${ln.claim ? `<div class="claim">${claimFacts(ln.claim)}</div>` : ""}
-      ${checksHtml(ln.checks, emailLevel)}
-    </div>`;
+    html += `<section class="card line-card"><h3>Line ${ln.line_no} · ${esc(w.product_as_written || "?")} · batch <span class="mono">${esc(w.batch_as_written || "not given")}</span> · ${num(w.quantity)} ${esc(w.unit_as_written || "")}</h3>`
+      + banner(ln.decision) + (ln.claim ? claimFacts(ln.claim) : "")
+      + strip((ln.checks || []).filter((c) => !emailLevel.has(c.check)))
+      + `<div class="review" data-line="${ln.line_no}"></div></section>`;
   });
-  html += `<h3>Draft reply <span class="muted small">(Commercial Finance edits and sends it)</span></h3>
-    <textarea class="reply" rows="10">${esc(r.reply)}</textarea>` + footer(r);
-  $("#result").innerHTML = html;
+  html += `<div class="section-title">${icon("mail")}Draft reply · Commercial Finance edits and sends it</div>`
+    + `<textarea class="reply" id="reply" aria-label="Draft reply">${esc(r.reply)}</textarea>`
+    + `<p><button class="btn sm" data-copy="reply">${icon("copy")}Copy reply</button></p>` + footer(r) + `</div>`;
+  detail(html);
+  $$(".review[data-line]").forEach((slot) => {
+    const n = +slot.dataset.line;
+    const line = r.lines.find((l) => l.line_no === n);
+    const target = pasted ? { email: pasted, line_no: n } : { email_id: e.email_id, line_no: n };
+    mountReview(slot, target, `email:${e.email_id}/${n}`, line.decision.outcome);
+  });
 }
 
-async function checkEmail(url, opts, label) {
-  busy(`${label}…`);
-  try {
-    const { ok, body, rid } = await getJSON(url, opts);
-    if (!ok) { fail(body.error || "No answer", body.error_id || rid); return; }
-    renderEmail(body);
-  } catch (e) { fail(e.message); }
+async function openInboxSummary() {
+  detail(skeleton());
+  const { ok, body, rid } = await api("/api/inbox/run");
+  if (!ok) return errorView(body.error || "Couldn't check the mailbox.", body.error_id || rid);
+  const t = body.totals;
+  const tile = (o) => { const x = outcome(o); return `<div class="card kpi"><div class="label">${icon(x.i)}${esc(x.short)}</div><div class="value">${t.lines[o] || 0}</div><div class="hint">${inr(t.rupees[o] || 0)}</div></div>`; };
+  detail(`<div class="pane">${back()}<div class="head"><div><h1 class="text">Claims mailbox</h1><div class="meta">${t.emails} emails · ${t.model_calls} model calls this run (${t.cached} from cache) · ${t.errors} errors</div></div></div>`
+    + `<div class="kpis">${["Recommend reject", "Needs a person", "Approve"].map(tile).join("")}</div>`
+    + `<div class="table-wrap"><table class="grid"><thead><tr><th>Email</th><th>Read as</th><th>Result</th></tr></thead><tbody>${body.emails.map((r) =>
+      `<tr><td><a class="link mono" href="#email/${esc(r.email.email_id)}">${esc(r.email.email_id)}</a></td><td>${esc(r.error ? "error" : String(r.kind).replaceAll("_", " "))}</td><td>${
+        r.error ? `<span class="badge bad-c">${icon("alert")}${esc(r.error)}</span>` : r.lines.length ? r.lines.map((l) => badge(l.decision.outcome)).join(" ") : esc(((r.answer || {}).type || "").replace("_", " "))}</td></tr>`).join("")}</tbody></table></div>`
+    + footer(body) + `</div>`);
 }
 
-async function loadInbox() {
-  try {
-    const { body: rows } = await getJSON("/api/emails");
-    $("#inbox").innerHTML = rows.map((m) => `
-      <li><button data-email="${esc(m.email_id)}">
-        <span class="cn">${esc(m.subject) || "(no subject)"}</span>
-        <span class="muted">${esc(m.email_id)} · ${esc(m.received_date)} · ${esc(m.from_name)}</span>
-      </button></li>`).join("");
-  } catch (e) { $("#inbox").innerHTML = `<li class="muted">Could not load the inbox: ${esc(e.message)}</li>`; }
+async function openDecisions() {
+  detail(skeleton());
+  const { ok, body, rid } = await api("/api/audit");
+  if (!ok) return errorView(body.error || "Couldn't load decisions.", body.error_id || rid);
+  const t = body.totals;
+  const tile = (label, value, hint, ic) => `<div class="card kpi"><div class="label">${icon(ic)}${label}</div><div class="value">${value}</div><div class="hint">${hint}</div></div>`;
+  detail(`<div class="pane">${back()}<div class="head"><div><h1 class="text">Decisions</h1><div class="meta">Every decision with its checks, clauses, evidence rows and versions</div></div>`
+    + `<div class="right"><a class="btn sm" href="/api/audit.csv">${icon("download")}Audit log (CSV)</a></div></div>`
+    + `<div class="kpis">${tile("Decisions", t.decisions, `${t.agreed_with_tool} agreed with the tool · ${t.overrides} overrides`, "list")}`
+    + tile("To credit", inr(t.approved_inr), "approved", "approve") + tile("Not paid", inr(t.blocked_inr), "new claims rejected", "reject")
+    + tile("To reverse", inr(t.to_reverse_inr), "already credited, rejected (§3.3)", "escalate") + `</div>`
+    + (body.records.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Claim</th><th>Tool</th><th>Decision</th><th>By</th><th>Action</th></tr></thead><tbody>${body.records.map((r) =>
+      `<tr><td class="num">${esc(r.decided_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${badge(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? ' <span class="tag assumed">override</span>' : ""}</td><td>${esc(r.reviewer)}</td><td>${esc(r.action)}</td></tr>`).join("")}</tbody></table></div>`
+      : `<div class="empty">${icon("list")}<h2>No decisions yet</h2><p>Open a review from any claim to record one.</p></div>`)
+    + footer(body) + `</div>`);
 }
 
-async function runInbox() {
-  busy("Checking every email in the mailbox…");
-  try {
-    const { ok, body } = await getJSON("/api/inbox/run");
-    if (!ok) throw new Error(body.error || "No answer");
-    const t = body.totals;
-    const rows = body.emails.map((r) => r.error
-      ? `<tr><td>${esc(r.email.email_id)}</td><td colspan="2" class="bad-text">${esc(r.error)}</td></tr>`
-      : `<tr><td><button class="link" data-email="${esc(r.email.email_id)}">${esc(r.email.email_id)}</button></td><td>${esc(r.kind.replaceAll("_", " "))}</td><td>${
-          r.lines.length ? r.lines.map((l) => `<span class="pill ${OUTCOME_CLASS[l.decision.outcome] === "ok" ? "pass" : OUTCOME_CLASS[l.decision.outcome] === "bad" ? "fail" : "person"}">${esc(l.decision.outcome)}</span>`).join(" ") : esc(r.answer ? r.answer.type.replace("_", " ") : "")}</td></tr>`).join("");
-    $("#result").innerHTML = `<h2>Mailbox: ${t.emails} emails</h2>
-      <p class="muted">Model calls this run: ${t.model_calls} (${t.cached} read from cache). Errors: ${t.errors}.</p>
-      <dl class="totals">${Object.entries(t.lines).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v} lines · ${rs(t.rupees[k])}</dd>`).join("")}</dl>
-      <table class="ev"><thead><tr><th>Email</th><th>Read as</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table>`;
-  } catch (e) { fail(e.message); }
+async function openReview(threadId) {
+  detail(skeleton());
+  const { ok, body: s, rid } = await api(`/api/reviews/status?thread_id=${encodeURIComponent(threadId)}`);
+  if (!ok) return errorView(s.error || "Couldn't load this review.", s.error_id || rid);
+  const p = s.package || (s.record ? null : null);
+  if (!p && s.state !== "decided") return errorView("This review hasn't been opened yet.", rid);
+  const c = (p && p.claim) || {};
+  detail(`<div class="pane">${back()}<div class="head"><div><h1>${esc((p && p.ref) || (s.record && s.record.ref))}</h1><div class="meta">Review · ${esc(threadId)}</div></div></div>`
+    + (p ? banner(p.decision) + (p.claim ? claimFacts(c) : "") + `<div class="section-title">${icon("steps")}Checks</div>` + strip(p.checks) : "")
+    + footer(s) + `</div><div class="actionbar" id="actionbar"></div>`);
+  renderReview($("#actionbar"), s, p ? p.decision.outcome : "");
 }
 
-// ---------- wiring
-$$(".tab").forEach((b) => b.addEventListener("click", () => {
-  $$(".tab").forEach((x) => x.classList.toggle("active", x === b));
-  $$("[data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== b.dataset.tab; });
-}));
-$("#lookup").addEventListener("submit", (e) => { e.preventDefault(); checkClaim($("#claim").value); });
-$("#queue").addEventListener("click", (e) => { const b = e.target.closest("button[data-claim]"); if (b) checkClaim(b.dataset.claim); });
-document.addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-email]");
-  if (b) checkEmail(`/api/emails/${encodeURIComponent(b.dataset.email)}`, undefined, `Reading ${b.dataset.email}`);
-});
-$("#run-inbox").addEventListener("click", runInbox);
-$("#paste").addEventListener("submit", (e) => {
-  e.preventDefault();
-  const body = { from_name: $("#p-from").value, stockist_code: $("#p-code").value.trim().toUpperCase(),
-                 subject: $("#p-subject").value, body: $("#p-body").value };
-  if (!body.body.trim()) return;
-  lastPasted = body;
-  checkEmail("/api/emails/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, "Reading the pasted email");
-});
-loadQueue();
-loadInbox();
-
-// ---------- human review
-let reviewer = "";
-try { reviewer = localStorage.getItem("reviewer") || ""; } catch (e) { /* storage blocked: ask each time */ }
-
-function reviewSlot(target, outcome) { return `
-  <div class="review" data-target='${esc(JSON.stringify(target))}'>
-    <button class="primary open-review">${outcome === "Approve" ? "Record approval" : "Open review"}</button>
-    <span class="muted small">${outcome === "Approve" ? "Straight through: recorded without waiting." : "Pauses until a named person decides; saved if the server restarts."}</span>
-  </div>`; }
-
-function recordHtml(r) {
-  const money = r.to_reverse_inr ? `To reverse: ${rs(r.to_reverse_inr)}` : r.blocked_inr ? `Not paid: ${rs(r.blocked_inr)}` : r.approved_inr ? `To credit: ${rs(r.approved_inr)}` : "";
-  return `<div class="decision ${r.decision === "Approve" ? "ok" : "bad"} small">
-    <div class="outcome">Decided: ${esc(r.decision)} ${r.override ? '<span class="tag assumed">overrode the tool</span>' : ""}</div>
-    <div class="by">${esc(r.reviewer)} · ${esc(r.decided_at)} · tool said ${esc(r.recommendation)}</div>
-    ${r.reason ? `<p>Reason: ${esc(r.reason)}</p>` : ""}
-    <p class="money">${esc(r.action)} ${esc(money)}</p>
-    ${(r.history || []).length ? `<ul>${r.history.map((h) => `<li>${esc(h.at)} ${esc(h.decision)} by ${esc(h.reviewer)}: ${esc(h.reason)}</li>`).join("")}</ul>` : ""}
-  </div>`;
+function openPaste() {
+  const p = state.lastPasted || {};
+  detail(`<div class="pane">${back()}<div class="head"><div><h1 class="text">Paste an email</h1><div class="meta">Checked in memory; nothing is saved to the data. One model call unless this exact email was read before.</div></div></div>`
+    + `<form id="paste" class="card" style="padding:16px;display:grid;gap:12px;max-width:720px">`
+    + `<div class="field"><label for="p-from">From</label><input id="p-from" value="${esc(p.from_name || "")}" placeholder="Stockist name"></div>`
+    + `<div class="field"><label for="p-code">Stockist code (from the mailbox rule)</label><input id="p-code" class="mono" value="${esc(p.stockist_code || "")}" placeholder="STK0047, or leave blank"></div>`
+    + `<div class="field"><label for="p-subject">Subject</label><input id="p-subject" value="${esc(p.subject || "")}"></div>`
+    + `<div class="field"><label for="p-body">Email text</label><textarea id="p-body" style="height:180px" placeholder="Paste the stockist's email here">${esc(p.body || "")}</textarea></div>`
+    + `<div><button class="btn primary">${icon("search")}Check email</button></div></form></div>`);
 }
 
-function formHtml(s) {
+/* ---------- review bar: open, decide, see the decision */
+async function mountReview(el, target, threadId, recommendation) {
+  if (!el) return;
+  el.innerHTML = `<div class="inner"><span class="skel" style="width:260px;height:34px"></span></div>`;
+  el.dataset.target = JSON.stringify(target);
+  const { body: s } = await api(`/api/reviews/status?thread_id=${encodeURIComponent(threadId)}`);
+  renderReview(el, s && s.state ? s : { state: "not_started" }, recommendation);
+}
+
+function renderReview(el, s, recommendation) {
+  el.dataset.recommendation = recommendation || "";
+  if (s.state === "decided") {
+    const r = s.record, ok = r.decision === "Approve";
+    const money = r.to_reverse_inr ? `To reverse ${inr(r.to_reverse_inr)}` : r.blocked_inr ? `Not paid ${inr(r.blocked_inr)}` : r.approved_inr ? `To credit ${inr(r.approved_inr)}` : "";
+    el.innerHTML = `<div class="inner"><span class="badge ${ok ? "ok-c" : "bad-c"}">${icon(ok ? "approve" : "reject")}Decided: ${esc(r.decision)}</span>`
+      + `<span>${esc(r.reviewer)} · ${esc(r.decided_at)} · tool said ${esc(r.recommendation)}${r.override ? " · <b>override</b>" : ""}</span>`
+      + `<span class="muted" style="flex-basis:100%">${esc(r.action)} ${esc(money)}${r.reason ? ` · Reason: ${esc(r.reason)}` : ""}</span></div>`;
+    return;
+  }
+  if (s.state !== "awaiting_review") {
+    const approve = recommendation === "Approve";
+    el.innerHTML = `<div class="inner"><button class="btn primary" data-open-review>${icon(approve ? "approve" : "person")}${approve ? "Record approval" : "Open review"}</button>`
+      + `<span class="muted small" style="align-self:center">${approve ? "Every check passed: recorded straight through, no waiting." : "Pauses until a named person decides. Saved if the server restarts."}</span></div>`;
+    return;
+  }
   const p = s.prompt || {};
-  const opts = Object.entries(p.allowed || {}).map(([k, v], i) =>
-    `<label class="opt"><input type="radio" name="decision" value="${esc(k)}" ${i === 0 ? "" : ""}> ${esc(v)}</label>`).join("");
-  return `<form class="decide-form" data-thread="${esc(s.thread_id)}">
-    <h3>Your decision <span class="muted small">(tool recommends: ${esc(p.recommendation ? p.recommendation.outcome : "")})</span></h3>
-    ${p.error ? `<p class="bad-text">${esc(p.error)}</p>` : ""}
-    ${(p.history || []).length ? `<ul class="notes">${p.history.map((h) => `<li>${esc(h.at)} ${esc(h.decision)} by ${esc(h.reviewer)}: ${esc(h.reason)}</li>`).join("")}</ul>` : ""}
-    <div class="opts">${opts}</div>
-    <label>Your name</label><input name="reviewer" value="${esc(reviewer)}" autocomplete="name">
-    <label>Reason <span class="muted small">(needed to go against the tool, to hold, or to ask the stockist)</span></label>
-    <textarea name="reason" rows="2"></textarea>
-    <button class="primary">Submit decision</button>
-  </form>`;
+  const who = store.get("reviewer") || "";
+  el.innerHTML = `<form class="inner decide" data-thread="${esc(s.thread_id)}">`
+    + (p.error ? `<div class="form-error" role="alert">${icon("alert")}${esc(p.error)}</div>` : "")
+    + ((p.history || []).length ? `<div class="history">${p.history.map((h) => `${esc(h.at)} · ${esc(h.decision)} by ${esc(h.reviewer)}: ${esc(h.reason)}`).join("<br>")}</div>` : "")
+    + `<div class="field"><label>Decision · tool recommends ${esc((p.recommendation || {}).outcome || recommendation)}</label><div class="seg" role="group" aria-label="Decision">${DECISIONS.map(([k, label, key, ic]) =>
+      `<button type="button" class="d-${k}" data-d="${k}" aria-pressed="false">${icon(ic)}${label} <kbd>${key.toUpperCase()}</kbd></button>`).join("")}</div></div>`
+    + `<div class="field"><label for="rv-name-${esc(s.thread_id)}">Your name</label><input id="rv-name-${esc(s.thread_id)}" name="reviewer" value="${esc(who)}" autocomplete="name"></div>`
+    + `<div class="field grow"><label for="rv-reason-${esc(s.thread_id)}">Reason <span class="muted">· needed to go against the tool, to hold, or to ask</span></label><textarea id="rv-reason-${esc(s.thread_id)}" name="reason" rows="1"></textarea></div>`
+    + `<button class="btn primary" type="submit">Submit</button></form>`;
 }
 
-function renderReviewInto(el, s) {
-  if (s.error && s.state !== "awaiting_review") { el.innerHTML = `<p class="bad-text">${esc(s.error)}</p>`; return; }
-  el.innerHTML = s.state === "decided" ? recordHtml(s.record) : s.state === "awaiting_review" ? formHtml(s) : `<p class="muted">Not opened.</p>`;
+function pick(form, d) {
+  form.dataset.decision = d;
+  $$(".seg button", form).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.d === d)));
+  const rec = form.closest("[data-recommendation]").dataset.recommendation;
+  const needsReason = d === "hold" || d === "ask_stockist" || (d === "approve" && rec === "Recommend reject") || (d === "reject" && rec === "Approve");
+  (needsReason ? $("textarea", form) : $('button[type="submit"]', form)).focus();
 }
 
+async function refreshAfterDecision() {
+  state.data.reviews = null; state.data.decisions = null;
+  await load("reviews", true);
+  if (state.view === "reviews" || state.view === "decisions") renderList();
+  loadHealth();
+}
+
+/* ---------- the steps behind one request */
+async function showSteps(btn) {
+  const box = btn.closest(".pane, .banner").querySelector(".steps");
+  box.innerHTML = `<span class="skel" style="height:60px"></span>`;
+  const { body: lines } = await api(`/api/logs/recent?request_id=${encodeURIComponent(btn.dataset.rid)}`);
+  if (!Array.isArray(lines) || !lines.length) {
+    box.innerHTML = `<p class="muted small">No log lines for this request on this server instance. Vercel may have answered it from another one; its Logs tab has them all for an hour.</p>`;
+    return;
+  }
+  const t0 = Date.parse(lines[0].ts);
+  box.innerHTML = `<div class="table-wrap" style="margin-bottom:20px"><table class="grid"><thead><tr><th>+ms</th><th>Event</th><th>Step</th><th>Status</th><th>ms</th><th>Detail</th></tr></thead><tbody>${lines.map((l) =>
+    `<tr><td class="num">${Date.parse(l.ts) - t0}</td><td>${esc(l.event)}</td><td>${esc([l.graph, l.step].filter(Boolean).join(" / "))}</td><td>${esc(l.status ?? "")}</td>`
+    + `<td class="num">${esc(l.ms ?? l.seconds ?? "")}</td><td>${esc(l.outcome || l.decision || (l.checks ? Object.entries(l.checks).map(([k, v]) => k + ": " + v).join(", ") : "") || l.path || l.error_type || "")}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+/* ---------- routing */
+async function route() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  const i = h.indexOf("/");
+  const kind = i < 0 ? h : h.slice(0, i), id = i < 0 ? "" : h.slice(i + 1);
+  document.body.classList.toggle("show-detail", Boolean(kind));
+  markCurrent();
+  if (kind === "claim") return openClaim(id);
+  if (kind === "email") return openEmail(id);
+  if (kind === "review") return openReview(id);
+  if (kind === "inbox-summary") return openInboxSummary();
+  if (kind === "decisions") return openDecisions();
+  if (kind === "paste") return openPaste();
+  if (kind === "pasted" && state.lastPasted) return openEmail(null, state.lastPasted);
+  detail(`<div class="empty">${icon("list")}<h2>Pick a claim to check</h2><p>The queue shows the tool's verdict for every pending claim, riskiest first. Press <kbd>J</kbd> / <kbd>K</kbd> to move through it, <kbd>?</kbd> for all shortcuts.</p></div>`);
+}
+
+function goBack() {
+  history.pushState("", document.title, location.pathname + location.search);
+  route();
+  const cur = $('#list .row[aria-current="true"]') || $("#list .row");
+  if (cur) cur.focus();
+}
+
+/* ---------- events */
 document.addEventListener("click", async (e) => {
-  const b = e.target.closest(".open-review");
-  if (!b) return;
-  const slot = b.closest(".review");
-  slot.innerHTML = `<p class="muted">Opening the review…</p>`;
-  const { ok, body } = await getJSON("/api/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: slot.dataset.target });
-  if (!ok) { slot.innerHTML = `<p class="bad-text">${esc(body.error || "Could not open the review")}</p>`; return; }
-  renderReviewInto(slot, body);
-  loadReviews();
+  const t = e.target;
+  const tab = t.closest(".tab"); if (tab) return setView(tab.dataset.view);
+  const row = t.closest("#list .row[data-href]"); if (row) return go(row.dataset.href);
+  const f = t.closest(".filter"); if (f) { state.filter = f.dataset.filter; renderToolbar(); return renderList(); }
+  if (t.closest("[data-back]")) return goBack();
+  const ref = t.closest("[data-refresh]"); if (ref) { state.data[ref.dataset.refresh] = null; return renderList(); }
+  const ct = t.closest(".check-tab");
+  if (ct) {
+    const wrap = ct.closest(".strip"), checks = state.strips[wrap.dataset.strip];
+    $$(".check-tab", wrap).forEach((b) => b.setAttribute("aria-expanded", String(b === ct)));
+    document.getElementById(wrap.dataset.strip + "-body").innerHTML = checkBody(checks[+ct.dataset.i]);
+    return;
+  }
+  const seg = t.closest(".seg button"); if (seg) return pick(seg.closest("form"), seg.dataset.d);
+  const open = t.closest("[data-open-review]");
+  if (open) {
+    const slot = open.closest(".actionbar, .review");
+    open.disabled = true;
+    const { ok, body } = await post("/api/reviews", JSON.parse(slot.dataset.target));
+    if (!ok) { toast(esc(body.error || "Couldn't open the review.")); open.disabled = false; return; }
+    renderReview(slot, body, slot.dataset.recommendation);
+    if (body.state === "decided") toast(`${icon("approve")}Recorded: ${esc(body.record.decision)} (straight through)`);
+    refreshAfterDecision();
+    return;
+  }
+  const steps = t.closest(".show-steps"); if (steps) return showSteps(steps);
+  const copy = t.closest("[data-copy]");
+  if (copy) {
+    try { await navigator.clipboard.writeText(document.getElementById(copy.dataset.copy).value); toast(`${icon("copy")}Reply copied`); }
+    catch (err) { document.getElementById(copy.dataset.copy).select(); toast("Selected: press Ctrl+C to copy"); }
+  }
+});
+
+document.addEventListener("change", (e) => {
+  if (e.target.id === "sort") { state.sort = e.target.value; store.set("sort", state.sort); renderList(); }
 });
 
 document.addEventListener("submit", async (e) => {
-  const f = e.target.closest(".decide-form");
-  if (!f) return;
-  e.preventDefault();
-  const fd = new FormData(f);
-  reviewer = (fd.get("reviewer") || "").trim();
-  try { localStorage.setItem("reviewer", reviewer); } catch (err) { /* fine */ }
-  const payload = { thread_id: f.dataset.thread, decision: fd.get("decision") || "", reviewer, reason: fd.get("reason") || "" };
-  const { body } = await getJSON("/api/reviews/decision", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-  renderReviewInto(f.parentElement, body);
-  loadReviews();
+  const form = e.target;
+  if (form.id === "search") {
+    e.preventDefault();
+    const q = $("#q").value.trim().toUpperCase();
+    if (!q) return;
+    go(q.startsWith("EML") ? `#email/${q}` : `#claim/${q}`);
+    $("#q").blur();
+    return;
+  }
+  if (form.id === "paste") {
+    e.preventDefault();
+    const body = { from_name: $("#p-from").value, stockist_code: $("#p-code").value.trim().toUpperCase(), subject: $("#p-subject").value, body: $("#p-body").value };
+    if (!body.body.trim()) { $("#p-body").focus(); return toast("Paste the email text first."); }
+    state.lastPasted = body;
+    return go("#pasted");
+  }
+  if (form.classList.contains("decide")) {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const reviewer = String(fd.get("reviewer") || "").trim();
+    store.set("reviewer", reviewer);
+    if (!form.dataset.decision) return toast("Choose a decision first (A, R, H or S).");
+    const slot = form.closest(".actionbar, .review");
+    $('button[type="submit"]', form).disabled = true;
+    const { body } = await post("/api/reviews/decision", { thread_id: form.dataset.thread, decision: form.dataset.decision, reviewer, reason: String(fd.get("reason") || "") });
+    renderReview(slot, body, slot.dataset.recommendation);
+    if (body.state === "decided") { toast(`${icon("approve")}Saved: ${esc(body.record.decision)} · ${esc(body.record.ref)}`); refreshAfterDecision(); }
+    else if (body.prompt && !body.prompt.error) toast("Noted. The claim stays open.");
+  }
 });
 
-async function loadReviews() {
-  try {
-    const { body: rows } = await getJSON("/api/reviews");
-    $("#reviews").innerHTML = rows.length ? rows.map((r) => `
-      <li><button data-thread="${esc(r.thread_id)}">
-        <span class="cn">${esc(r.ref)}</span>
-        <span class="muted">${esc(r.source)} · ${esc(r.stockist_code || "?")} · ${esc(r.sku_code || "?")} · ${esc(r.recommendation)}</span>
-        <span class="amt">${num(r.qty)} packs · ${rs(r.claim_value)}</span>
-      </button></li>`).join("") : `<li class="muted">Nothing waiting.</li>`;
-  } catch (e) { $("#reviews").innerHTML = `<li class="muted">Could not load reviews: ${esc(e.message)}</li>`; }
-}
-
-$("#reviews").addEventListener("click", async (e) => {
-  const b = e.target.closest("button[data-thread]");
-  if (!b) return;
-  busy("Loading the review…");
-  const { body: s } = await getJSON(`/api/reviews/status?thread_id=${encodeURIComponent(b.dataset.thread)}`);
-  const p = s.package || {};
-  $("#result").innerHTML = decisionHtml(p.decision || { outcome: "?", reasons: [] })
-    + (p.claim ? `<div class="claim"><h2>${esc(p.ref)} <span class="muted">${esc(p.source)}</span></h2>${claimFacts(p.claim)}</div>` : "")
-    + `<div class="review"></div>` + checksHtml(p.checks);
-  renderReviewInto($("#result .review"), s);
+document.addEventListener("keydown", (e) => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  const typing = tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable;
+  if (e.key === "Escape") {
+    if ($("#keys").open) return;
+    if (typing) e.target.blur();
+    else if (document.body.classList.contains("show-detail")) goBack();
+    return;
+  }
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "/") { e.preventDefault(); $("#q").focus(); }
+  else if (k === "j" || k === "k") { e.preventDefault(); move(k === "j" ? 1 : -1); }
+  else if ("1234".includes(k) && k.length === 1) setView(VIEWS[+k - 1]);
+  else if (e.key === "?") $("#keys").showModal();
+  else {
+    const d = { a: "approve", r: "reject", h: "hold", s: "ask_stockist" }[k];
+    const form = d && $(".actionbar .decide, .review .decide");
+    if (form) { e.preventDefault(); pick(form, d); }
+  }
 });
 
-$("#show-audit").addEventListener("click", async () => {
-  busy("Loading decisions…");
-  const { body } = await getJSON("/api/audit");
-  const t = body.totals;
-  $("#result").innerHTML = `<h2>Decisions <a class="link small" href="/api/audit.csv">Download the audit log (CSV)</a></h2>
-    <dl class="totals">
-      <dt>Decisions</dt><dd>${t.decisions} (${t.agreed_with_tool} agreed with the tool, ${t.overrides} overrides)</dd>
-      <dt>To credit</dt><dd>${rs(t.approved_inr)}</dd>
-      <dt>Not paid</dt><dd>${rs(t.blocked_inr)}</dd>
-      <dt>To reverse (§3.3)</dt><dd>${rs(t.to_reverse_inr)}</dd>
-    </dl>
-    <table class="ev"><thead><tr><th>When</th><th>Claim</th><th>Tool</th><th>Decision</th><th>By</th><th>Action</th></tr></thead><tbody>${
-      body.records.map((r) => `<tr><td>${esc(r.decided_at)}</td><td>${esc(r.ref)}</td><td>${esc(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? " (override)" : ""}</td><td>${esc(r.reviewer)}</td><td>${esc(r.action)}</td></tr>`).join("")
-    }</tbody></table>`;
+$("#theme").addEventListener("click", () => {
+  const cur = store.get("theme") || "auto";
+  applyTheme(THEMES[(THEMES.findIndex((t) => t[0] === cur) + 1) % THEMES.length][0]);
 });
+$("#help").addEventListener("click", () => $("#keys").showModal());
+window.addEventListener("hashchange", route);
 
-loadReviews();
-
-// ---------- the steps behind one request (this server's recent log lines)
-document.addEventListener("click", async (e) => {
-  const b = e.target.closest(".show-steps");
-  if (!b) return;
-  const box = b.closest(".decision, #result").querySelector(".steps") || b.parentElement;
-  const { body: lines } = await getJSON(`/api/logs/recent?request_id=${encodeURIComponent(b.dataset.rid)}`);
-  if (!lines.length) { box.innerHTML = `<p class="muted small">No log lines for this request on this server instance (Vercel may have served it from another one).</p>`; return; }
-  const t0 = Date.parse(lines[0].ts);
-  box.innerHTML = `<table class="ev"><thead><tr><th>+ms</th><th>Event</th><th>Step</th><th>Status</th><th>ms</th><th>Detail</th></tr></thead><tbody>${
-    lines.map((l) => `<tr><td>${Date.parse(l.ts) - t0}</td><td>${esc(l.event)}</td><td>${esc([l.graph, l.step].filter(Boolean).join(" / "))}</td>
-      <td>${esc(l.status ?? "")}</td><td>${esc(l.ms ?? l.seconds ?? "")}</td>
-      <td>${esc(l.outcome || l.decision || (l.checks ? Object.entries(l.checks).map(([k, v]) => k + ": " + v).join(", ") : "") || l.path || l.error_type || "")}</td></tr>`).join("")
-  }</tbody></table>`;
-});
+/* ---------- start */
+applyTheme(store.get("theme") || "auto");
+loadHealth();
+setView("pending");
+route();
+load("reviews");
+load("inbox").then(() => { if (state.view === "inbox") renderList(); });

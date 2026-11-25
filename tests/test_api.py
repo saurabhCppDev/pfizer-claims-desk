@@ -59,3 +59,27 @@ def test_review_routes(monkeypatch):
     csv_text = client.get("/api/audit.csv").text
     assert csv_text.startswith("decided_at,ref") and "CLM-2510-00923" in csv_text
     assert client.post("/api/reviews", json={"claim_no": "CLM-0000-00000"}).status_code == 404
+
+
+def test_queue_rows_carry_the_tools_verdict_without_flooding_the_logs():
+    from agent import obs
+    rows = client.get("/api/claims", params={"status": "Pending", "limit": 20, "with_outcome": True},
+                      headers={"X-Request-ID": "test-queue"}).json()
+    assert len(rows) == 20 and all(r["outcome"] in {"Approve", "Recommend reject", "Needs a person",
+                                                    "Escalate: data predates the extract"} for r in rows)
+    lines = obs.recent("test-queue")
+    assert not [l for l in lines if l["event"] == "step"]                 # bulk work is quiet
+
+
+def test_inbox_rows_carry_results_from_the_cache():
+    rows = client.get("/api/emails", params={"with_results": True}).json()
+    by = {r["email_id"]: r for r in rows}
+    assert len(rows) == 30 and by["EML-017"]["outcomes"] == ["Recommend reject"] and by["EML-027"]["answer"] == "status"
+
+
+def test_two_pasted_emails_get_different_ids():
+    from app import PastedEmail, _pasted
+    one = _pasted(PastedEmail(body="Monte-LC batch K2430146, 10 strips", from_name="A"))
+    two = _pasted(PastedEmail(body="Doxy 100 batch M2400719, 5 strips", from_name="A"))
+    assert one["email_id"].startswith("PASTED-") and one["email_id"] != two["email_id"]
+    assert _pasted(PastedEmail(body="Monte-LC batch K2430146, 10 strips", from_name="A"))["email_id"] == one["email_id"]

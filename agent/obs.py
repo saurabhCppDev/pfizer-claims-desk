@@ -103,6 +103,29 @@ def _summary(out) -> dict:
     return s
 
 
+QUIET = contextvars.ContextVar("quiet", default=False)
+
+
+class quiet:
+    """For bulk work (the verdict on every pending claim): no per-step log lines and no LangSmith traces,
+    one summary line instead. Uses a context variable, so other requests keep logging normally."""
+
+    def __enter__(self):
+        self._token = QUIET.set(True)
+        self._trace = None
+        if tracing_enabled():
+            from langsmith import tracing_context
+            self._trace = tracing_context(enabled=False)
+            self._trace.__enter__()
+        return self
+
+    def __exit__(self, *exc):
+        if self._trace is not None:
+            self._trace.__exit__(*exc)
+        QUIET.reset(self._token)
+        return False
+
+
 def traced(graph: str, step: str, fn):
     """Wrap a graph node: log how long it took and what it decided. Signature is kept, so LangGraph still
     injects config and store."""
@@ -110,6 +133,8 @@ def traced(graph: str, step: str, fn):
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        if QUIET.get():
+            return fn(*args, **kwargs)
         t0 = time.perf_counter()
         try:
             out = fn(*args, **kwargs)

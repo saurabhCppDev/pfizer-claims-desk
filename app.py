@@ -8,6 +8,7 @@ its JSON answer. An unexpected error returns {"error", "error_id"} instead of a 
 request id, so the log lines behind it can be found (/api/logs/recent?request_id=...).
 """
 import csv
+import hashlib
 import io
 import os
 import time
@@ -19,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 from agent import data as D
-from agent import obs, review, usage
+from agent import obs, queue, review, usage
 from agent.email_graph import check_email, run_inbox
 from agent.graph import check_claim
 
@@ -79,9 +80,15 @@ def health():
 
 
 @app.get("/api/claims")
-def list_claims(status: str | None = None, limit: int = 200):
-    """The claims queue, newest first. status=Pending gives the work list."""
-    return D.list_claims(status=status, limit=min(limit, 1000))
+def list_claims(status: str | None = None, limit: int = 200, with_outcome: bool = False):
+    """The claims queue, newest first. status=Pending gives the work list. with_outcome adds the tool's verdict
+    and first reason to each row (at most 500 rows, so it stays quick)."""
+    rows = D.list_claims(status=status, limit=min(limit, 1000))
+    if with_outcome:
+        rows = rows[:500]
+        v = queue.claim_verdicts([r["claim_no"] for r in rows])
+        rows = [r | v.get(r["claim_no"], {}) for r in rows]
+    return JSONResponse(D.plain(rows))
 
 
 @app.get("/api/claims/{claim_no}")
@@ -99,6 +106,12 @@ class PastedEmail(BaseModel):
     received_date: str = ""                      # dd-mm-yyyy; today if blank
 
 
+def _pasted(e: "PastedEmail") -> dict:
+    """A pasted email gets an id from its own text, so two different pasted emails never share a review."""
+    key = hashlib.sha256(f"{e.from_name}|{e.subject}|{e.body}".encode()).hexdigest()[:8]
+    return e.model_dump() | {"email_id": f"PASTED-{key}", "received_date": e.received_date or date.today().strftime("%d-%m-%Y")}
+
+
 def _email_result(email: dict):
     try:
         return answer(check_email(email))
@@ -107,10 +120,15 @@ def _email_result(email: dict):
 
 
 @app.get("/api/emails")
-def list_emails():
-    """The claims mailbox extract (claim_emails.csv), read only."""
+def list_emails(with_results: bool = False):
+    """The claims mailbox extract (claim_emails.csv), read only. with_results adds what each email was read as
+    and the outcome of each claim line (from the parse cache; no new model calls for emails already read)."""
     cols = ["email_id", "received_date", "from_name", "stockist_code", "subject"]
-    return D.emails().sort_values(["received", "email_id"])[cols].to_dict("records")
+    rows = D.emails().sort_values(["received", "email_id"])[cols].to_dict("records")
+    if with_results:
+        res = queue.inbox_results()
+        rows = [r | res.get(r["email_id"], {}) for r in rows]
+    return JSONResponse(D.plain(rows))
 
 
 @app.get("/api/emails/{email_id}")
@@ -124,8 +142,7 @@ def inbox_email(email_id: str):
 @app.post("/api/emails/check")
 def pasted_email(e: PastedEmail):
     """A pasted email is checked in memory. Nothing is written to data/."""
-    email = e.model_dump() | {"email_id": "PASTED", "received_date": e.received_date or date.today().strftime("%d-%m-%Y")}
-    return _email_result(email)
+    return _email_result(_pasted(e))
 
 
 @app.get("/api/inbox/run")
@@ -155,9 +172,7 @@ def open_review(r: OpenReview):
         if r.claim_no:
             pkg = review.package_for_claim(r.claim_no)
         else:
-            email = D.get_email(r.email_id) if r.email_id else (
-                r.email.model_dump() | {"email_id": "PASTED", "received_date": r.email.received_date or date.today().strftime("%d-%m-%Y")}
-                if r.email else None)
+            email = D.get_email(r.email_id) if r.email_id else (_pasted(r.email) if r.email else None)
             pkg = review.package_for_email_line(email, r.line_no) if email else None
     except (ValueError, PermissionError) as err:
         return refused(err)

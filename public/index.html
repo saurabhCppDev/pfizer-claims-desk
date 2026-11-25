@@ -4,66 +4,93 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claims Desk</title>
+<meta name="description" content="Checks stockist claims against the returns policy before a credit note is raised.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header>
-  <div>
-    <h1>Claims desk</h1>
-    <p class="sub">Checks each stockist claim against the returns policy before a credit note is raised. A person decides; every fact shows the file and row it came from.</p>
+<a class="skip" href="#detail">Skip to the claim</a>
+
+<!-- Icons: simple stroke icons drawn for this page (no emoji, no icon font). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-approve" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9"/></symbol>
+  <symbol id="i-reject" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+  <symbol id="i-person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.4-3.6 4.2-5.5 7.5-5.5s6.1 1.9 7.5 5.5"/></symbol>
+  <symbol id="i-escalate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4.2m0 2.6v.1"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.6 3 7.9 7 9.5 4-1.6 7-4.9 7-9.5V6z"/><path d="m9.2 12 2 2 3.8-4"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6"/><path d="M5 12c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><path d="M9.5 3v3.5M14.5 3v3.5M9.5 17.5V21M14.5 17.5V21M3 9.5h3.5M3 14.5h3.5M17.5 9.5H21M17.5 14.5H21"/></symbol>
+  <symbol id="i-commit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M3 12h5.8M15.2 12H21"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.3A8 8 0 1 1 9.7 4a6.3 6.3 0 0 0 10.3 10.3z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 18-6-6 6-6"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 5.5v-.5A1.5 1.5 0 0 0 14 3.5H5A1.5 1.5 0 0 0 3.5 5v9A1.5 1.5 0 0 0 5 15.5h.5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 20h14"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6.5 3h7.5l4 4v14h-11.5z"/><path d="M14 3v4h4M9.5 12h5M9.5 16h5"/></symbol>
+  <symbol id="i-steps" viewBox="0 0 24 24"><path d="M4 6h4v4H4zM10 14h4v4h-4zM16 6h4v4h-4z"/><path d="M8 8h8M12 10v4"/></symbol>
+  <symbol id="i-keys" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+</svg>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="mark" aria-hidden="true"><svg class="icon lg"><use href="#i-shield"/></svg></div>
+    <div><b>Claims desk</b><span>Commercial Finance · pilot on extract data</span></div>
   </div>
+  <form class="search" id="search" role="search">
+    <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+    <input id="q" autocomplete="off" spellcheck="false" placeholder="Find claim or email, e.g. CLM-2510-00923" aria-label="Find a claim or an email by number">
+    <kbd aria-hidden="true">/</kbd>
+  </form>
+  <div class="chips" id="health" aria-label="System status"></div>
+  <button class="icon-btn" id="theme" type="button" aria-label="Theme: follow the system"><svg class="icon"><use href="#i-auto"/></svg></button>
+  <button class="icon-btn" id="help" type="button" aria-label="Keyboard shortcuts"><svg class="icon"><use href="#i-keys"/></svg></button>
 </header>
 
-<main>
-  <aside>
-    <nav class="tabs" role="tablist">
-      <button class="tab active" data-tab="pending" role="tab">Pending</button>
-      <button class="tab" data-tab="inbox" role="tab">Inbox</button>
-      <button class="tab" data-tab="paste" role="tab">Paste email</button>
-      <button class="tab" data-tab="reviews" role="tab">Reviews</button>
+<div class="app">
+  <aside class="queue" aria-label="Work queues">
+    <nav class="tabs" role="tablist" aria-label="Queues">
+      <button class="tab" role="tab" data-view="pending" aria-selected="true">Pending <span class="count" id="c-pending"></span></button>
+      <button class="tab" role="tab" data-view="inbox" aria-selected="false">Inbox <span class="count" id="c-inbox"></span></button>
+      <button class="tab" role="tab" data-view="reviews" aria-selected="false">Reviews <span class="count" id="c-reviews"></span></button>
+      <button class="tab" role="tab" data-view="decisions" aria-selected="false">Decisions</button>
     </nav>
-
-    <section data-panel="pending">
-      <form id="lookup">
-        <label for="claim">Claim number</label>
-        <div class="row">
-          <input id="claim" placeholder="CLM-2510-00923" autocomplete="off" spellcheck="false">
-          <button>Check</button>
-        </div>
-      </form>
-      <div class="queue-head"><h2>Pending queue</h2><span id="queue-count" class="muted"></span></div>
-      <ul id="queue" class="queue"><li class="muted">Loading…</li></ul>
-    </section>
-
-    <section data-panel="inbox" hidden>
-      <div class="queue-head"><h2>Claims mailbox</h2><button id="run-inbox" class="link">Check all</button></div>
-      <ul id="inbox" class="queue"><li class="muted">Loading…</li></ul>
-    </section>
-
-    <section data-panel="paste" hidden>
-      <form id="paste">
-        <label for="p-from">From</label>
-        <input id="p-from" placeholder="Stockist name" autocomplete="off">
-        <label for="p-code">Stockist code (mailbox rule)</label>
-        <input id="p-code" placeholder="STK0047, or leave blank" autocomplete="off">
-        <label for="p-subject">Subject</label>
-        <input id="p-subject" autocomplete="off">
-        <label for="p-body">Email text</label>
-        <textarea id="p-body" rows="8" placeholder="Paste the stockist's email here"></textarea>
-        <p class="muted small">Checked in memory; nothing is saved to the data. Uses one model call unless this exact email was read before.</p>
-        <button class="primary">Check email</button>
-      </form>
-    </section>
-    <section data-panel="reviews" hidden>
-      <div class="queue-head"><h2>Waiting for a person</h2><button id="show-audit" class="link">Decisions</button></div>
-      <ul id="reviews" class="queue"><li class="muted">Loading…</li></ul>
-    </section>
+    <div class="toolbar" id="toolbar"></div>
+    <ul class="list" id="list" aria-label="Queue"></ul>
   </aside>
 
-  <section id="result">
-    <p class="placeholder">Pick a pending claim or an email, or paste one.</p>
-  </section>
-</main>
+  <main class="detail" id="detail" tabindex="-1">
+    <div class="empty">
+      <svg class="icon" aria-hidden="true"><use href="#i-list"/></svg>
+      <h2>Pick a claim to check</h2>
+      <p>The queue on the left shows the tool's verdict for every pending claim, riskiest first. Press <kbd>J</kbd> / <kbd>K</kbd> to move through it.</p>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="keys" aria-labelledby="keys-title">
+  <h2 id="keys-title">Keyboard shortcuts</h2>
+  <div class="keys">
+    <kbd>/</kbd><span>Find a claim or email</span>
+    <kbd>J</kbd><span>Next item in the queue</span>
+    <kbd>K</kbd><span>Previous item</span>
+    <kbd>1</kbd>–<kbd>4</kbd><span>Pending, Inbox, Reviews, Decisions</span>
+    <kbd>A</kbd><span>Choose Approve (in a review)</span>
+    <kbd>R</kbd><span>Choose Reject</span>
+    <kbd>H</kbd><span>Choose Hold</span>
+    <kbd>S</kbd><span>Choose Ask the stockist</span>
+    <kbd>Esc</kbd><span>Back to the queue (phone) / close</span>
+  </div>
+  <form method="dialog" style="margin-top:16px"><button class="btn">Close</button></form>
+</dialog>
 
 <script src="/app.js"></script>
 </body>
