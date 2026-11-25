@@ -32,7 +32,8 @@ agent/obs.py      logs, request ids, step timing, versions, LangSmith hooks
 agent/usage.py    daily cap on model calls
 agent/review.py   human review: interrupt, checkpointer, audit log (LangGraph Store)
 store/            reviews.sqlite: paused reviews and decisions (git-ignored)
-cache/            the model's reading of each email (so no email is paid for twice)
+cache/            the model's reading of each email (so no email is paid for twice), and saved_results.json.gz: the
+                  slow runs worked out once (checks/build_saved.py), used only while their fingerprint matches
 data/             the seven CSVs from the data pack (read only)
 public/           the page: app.js (claims, shared), desks.js (stock, schemes, money), style.css
 tests/            pytest; no API key needed
@@ -65,6 +66,13 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `GET /api/stock.csv`, `GET /api/allocation.csv` | every batch with its band and rows; proposed shares per SKU |
 
 **Queue order (Riskiest first):** recommended rejects on expiry claims, then claims that need a person (repeats, no invoice reference), then rejects that are only a late breakage or short-supply claim, then the rest; highest value first within each. The client's answer of 25 Nov: flag late transit claims but keep them in proportion, because the real leakage is repeats, claims more than 90 days after expiry and quantities above what was invoiced.
+
+## Speed
+
+A new server instance starts in about 4 s locally (library imports and reading the CSVs) and every screen then answers
+in milliseconds, because the slow, unchanging runs (360 pending verdicts, the inbox, the network review, 12 monthly
+runs) come from `cache/saved_results.json.gz`. The file carries a fingerprint of the code, rules, data, email cache and
+model; if it doesn't match, the app ignores it and computes live. Rebuild it with `python checks/build_saved.py`.
 
 ## Observability
 

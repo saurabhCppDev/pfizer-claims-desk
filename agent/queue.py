@@ -7,7 +7,7 @@ LangSmith traces instead of thousands of step lines.
 import threading
 import time
 
-from agent import obs
+from agent import obs, saved
 from agent import rules as R
 
 _LOCK = threading.Lock()
@@ -25,6 +25,8 @@ def late_transit_only(result: dict) -> bool:
 
 def claim_verdicts(claim_nos: list[str]) -> dict[str, dict]:
     from agent.graph import check_claim
+    if not _CLAIMS:                                  # a new instance starts from the saved results, if they match
+        _CLAIMS.update(saved.get("claim_verdicts"))
     missing = [c for c in claim_nos if c not in _CLAIMS]
     if missing:
         t0 = time.perf_counter()
@@ -45,6 +47,8 @@ def inbox_results() -> dict[str, dict]:
     global _INBOX
     from agent.email_graph import run_inbox
     with _LOCK:
+        if _INBOX is None and saved.get("inbox"):
+            _INBOX = saved.get("inbox")
         if _INBOX is None:
             t0 = time.perf_counter()
             with obs.quiet():

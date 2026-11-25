@@ -335,7 +335,7 @@ async function openMonth(m) {
   if (r.error) return errorView(r.error);
   setTitle(m);
   const o = (name) => r.by_outcome[name] || { claims: 0, value: 0 };
-  detail(`<div class="pane">${back()}<div class="head"><div><h1>${esc(m)}</h1><div class="meta">${r.claims} claims logged · checked by the claims graph in ${r.seconds} s · 0 model calls</div></div></div>`
+  detail(`<div class="pane">${back()}<div class="head"><div><h1>${esc(m)}</h1><div class="meta">${r.claims} claims logged · checked by the claims graph${r.saved ? " (saved run, rebuilt with every change)" : ` in ${r.seconds} s`} · 0 model calls</div></div></div>`
     + `<div class="kpis">${kpi("Would have stopped", lakh(r.would_have_stopped.value), `${r.would_have_stopped.claims} credited claims`, "reject")}${kpi("To a person", lakh(r.would_have_sent_to_a_person.value), `${r.would_have_sent_to_a_person.claims} credited claims`, "person")}`
     + kpi("Double credits", lakh(r.double_credits.value), `${r.double_credits.claims} claims`, "escalate") + kpi("Still pending", lakh(r.pending_reject.value + r.pending_person.value), `${r.pending_reject.claims} to reject · ${r.pending_person.claims} for a person`, "list") + `</div>`
     + `<div class="table-wrap"><table class="grid"><thead><tr><th>Claim</th><th>Date</th><th>Register</th><th>Tool</th><th class="num">Paid</th><th>First reason</th></tr></thead><tbody>`

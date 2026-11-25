@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
 
 from agent import data as D
-from agent import obs, queue, review, usage
+from agent import obs, queue, review, saved, usage
 from agent.email_graph import check_email, run_inbox
 from agent.graph import check_claim
 
@@ -76,6 +76,7 @@ def health():
                    "claims_loaded": len(D.claims()), "sales_lines_loaded": len(D.sales()),
                    "emails_already_read": len(email_reader._load_cache()), "reviews_store": reviews,
                    "model_calls_today": usage.calls_today(), "model_calls_cap": usage.cap(),
+                   "saved_results": saved.status(),
                    "tracing": "langsmith" if obs.tracing_enabled() else "off"})
 
 

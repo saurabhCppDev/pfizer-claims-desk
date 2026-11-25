@@ -67,6 +67,9 @@ REVIEW_DB moves it). On Vercel the disk is temporary, so deploy needs a hosted P
 - Log with `obs.log(event, **fields)`, never print. New graph nodes are wrapped with `obs.traced(graph, step, fn)`.
   Never log keys or email bodies. Every JSON answer goes out through `answer()` in app.py (adds versions).
 - CI (.github/workflows/ci.yml) must stay green: tests, the Postgres review test and the check set.
+- After any change to agent/, config.py, data/ or cache/parsed_emails.json, rebuild the saved results:
+  `.venv/Scripts/python.exe checks/build_saved.py` (tests/test_saved.py fails until you do). They hold the pending
+  verdicts, inbox, network review and monthly runs, so a new server instance doesn't recompute them for seconds.
 
 ## How to run
 ```

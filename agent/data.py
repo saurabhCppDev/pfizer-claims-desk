@@ -227,23 +227,28 @@ def order_lines() -> pd.DataFrame:
 
 @once
 def _sales_index():
+    """Row labels by invoice, and by stockist + batch. groupby().groups builds them in one pass; looping over the
+    87,000 groups one by one took about 17 seconds at start-up."""
     s = sales()
-    by_invoice = {k: v.index for k, v in s.groupby("invoice_no")}
-    by_stk_batch = {k: v.index for k, v in s[s.batch_no != ""].groupby(["stockist_code", "batch_no"])}
-    return by_invoice, by_stk_batch
+    return s.groupby("invoice_no").groups, s[s.batch_no != ""].groupby(["stockist_code", "batch_no"]).groups
 
 
 @once
 def _claims_index():
-    c = claims()
-    return {k: v.index for k, v in c.groupby(["stockist_code", "batch_no"])}
+    return claims().groupby(["stockist_code", "batch_no"]).groups
 
 
 # ---------- lookups used by the graph
-def get_claim(claim_no: str) -> dict | None:
+@once
+def _claim_rows() -> dict:
+    """Claim number -> row label (first row if a number repeats), so finding a claim doesn't scan the register."""
     c = claims()
-    hit = c[c.claim_no == str(claim_no).strip().upper()]
-    return None if hit.empty else hit.iloc[0].to_dict()
+    return dict(zip(c.claim_no[::-1], c.index[::-1]))
+
+
+def get_claim(claim_no: str) -> dict | None:
+    label = _claim_rows().get(str(claim_no).strip().upper())
+    return None if label is None else claims().loc[label].to_dict()
 
 
 def get_batch(batch_no: str) -> dict | None:
@@ -252,16 +257,21 @@ def get_batch(batch_no: str) -> dict | None:
     return b.loc[key].to_dict() | {"batch_no": key} if key in b.index else None
 
 
+# The three lookups below are cached: every check on a claim asks for the same rows, and the extracts are static.
+# Callers only read the frames they get back; never change them in place.
+@lru_cache(maxsize=50000)
 def invoice_lines(invoice_no: str) -> pd.DataFrame:
     idx = _sales_index()[0].get(invoice_no)
     return sales().loc[idx] if idx is not None else sales().iloc[0:0]
 
 
+@lru_cache(maxsize=50000)
 def supplied_lines(stockist_code: str, batch_no: str) -> pd.DataFrame:
     idx = _sales_index()[1].get((stockist_code, batch_no))
     return sales().loc[idx] if idx is not None else sales().iloc[0:0]
 
 
+@lru_cache(maxsize=50000)
 def claims_on(stockist_code: str, batch_no: str) -> pd.DataFrame:
     idx = _claims_index().get((stockist_code, batch_no))
     return claims().loc[idx].sort_values(["cd", "claim_no"]) if idx is not None else claims().iloc[0:0]
@@ -285,7 +295,7 @@ def list_claims(status: str | None = None, limit: int = 200) -> list[dict]:
 
 def warm() -> None:
     """Load every table and index up front (app start-up), so the first request is fast."""
-    claims(), sales(), skus(), batches(), stockists(), _sales_index(), _claims_index()
+    claims(), sales(), skus(), batches(), stockists(), _sales_index(), _claims_index(), _claim_rows()
 
 
 def cleaning_log() -> list[dict]:

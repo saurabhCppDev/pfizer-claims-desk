@@ -23,7 +23,7 @@ from langgraph.types import Send
 
 import config as C
 from agent import data as D
-from agent import obs
+from agent import obs, saved
 from agent import stock_rules as S
 
 L4 = ("2025-10-01", "2026-09-30")                         # last 4 quarters of the extract
@@ -358,6 +358,8 @@ def run(as_of: str | None = None) -> dict:
     key = as_of or snapshot_dates()[-1]
     if key not in snapshot_dates():
         raise ValueError(f"No stock snapshot on {key}. Snapshots: {', '.join(snapshot_dates())}.")
+    if key not in _RUNS and saved.get("network").get(key):
+        _RUNS[key] = saved.get("network")[key]
     if key not in _RUNS:
         out = graph.invoke({"as_of": key, "reviews": []}, obs.run_config("network_review", as_of=key))
         _RUNS[key] = D.plain({k: out[k] for k in ("as_of", "reviews", "allocation", "schemes", "summary")})

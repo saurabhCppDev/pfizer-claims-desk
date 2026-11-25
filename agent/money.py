@@ -13,7 +13,7 @@ import pandas as pd
 
 import config as C
 from agent import data as D
-from agent import obs
+from agent import obs, saved
 from agent import rules as R
 
 L4_MONTHS = [str(p) for p in pd.period_range("2025-10", "2026-09", freq="M")]
@@ -33,6 +33,8 @@ def month_run(month: str) -> dict:
     if month not in months():
         raise ValueError(f"No claims logged in {month}.")
     with _LOCK:
+        if month not in _MONTHS and saved.get("months").get(month):
+            _MONTHS[month] = saved.get("months")[month] | {"saved": True}
         if month in _MONTHS:
             return _MONTHS[month]
         t0 = time.perf_counter()

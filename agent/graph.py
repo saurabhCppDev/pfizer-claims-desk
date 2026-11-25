@@ -7,6 +7,7 @@
 Every node here is plain Python. The model joins in the next slice, to read stockist emails into a claim.
 """
 import operator
+from functools import lru_cache
 from typing import Annotated, TypedDict
 
 import pandas as pd
@@ -46,9 +47,15 @@ def _self_ev(c, **values):
 
 
 def _earlier(claim, live_only=False):
-    """Earlier claims on the same stockist and batch. live_only drops rejected ones (they paid nothing)."""
-    on = D.claims_on(claim["stockist_code"], claim["batch_no"])
-    before = on[(on.cd < claim["cd"]) | ((on.cd == claim["cd"]) & (on.claim_no < claim["claim_no"]))]
+    """Earlier claims on the same stockist and batch. live_only drops rejected ones (they paid nothing).
+    Three checks ask for this on every claim, so it is worked out once (read only)."""
+    return _earlier_rows(claim["stockist_code"], claim["batch_no"], claim["cd"], claim["claim_no"], live_only)
+
+
+@lru_cache(maxsize=20000)
+def _earlier_rows(stockist_code, batch_no, cd, claim_no, live_only):
+    on = D.claims_on(stockist_code, batch_no)
+    before = on[(on.cd < cd) | ((on.cd == cd) & (on.claim_no < claim_no))]
     return before[before.status != "Rejected"] if live_only else before
 
 
