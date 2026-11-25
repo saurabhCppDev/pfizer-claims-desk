@@ -22,6 +22,7 @@ from langgraph.types import RetryPolicy, Send
 import config as C
 from agent import data as D
 from agent import email_reader as E
+from agent import obs
 from agent import rules as R
 from agent.graph import check_claim, inr
 
@@ -188,11 +189,11 @@ def reply(state: EmailState) -> dict:
 
 def build():
     g = StateGraph(EmailState)
-    g.add_node("read", read, retry_policy=RetryPolicy(max_attempts=2))
-    g.add_node("verify", verify)
-    g.add_node("check_line", check_line)
+    g.add_node("read", obs.traced("email", "read", read), retry_policy=RetryPolicy(max_attempts=2))
+    g.add_node("verify", obs.traced("email", "verify", verify))
+    g.add_node("check_line", obs.traced("email", "check_line", check_line))
     for name, fn in [("no_details", no_details), ("status", status), ("other", other), ("reply", reply)]:
-        g.add_node(name, fn)
+        g.add_node(name, obs.traced("email", name, fn))
     g.add_edge(START, "read")
     g.add_edge("read", "verify")
     g.add_conditional_edges("verify", route, ["check_line", "no_details", "status", "other"])
@@ -213,7 +214,8 @@ def summarise(out: dict) -> dict:
 
 
 def check_email(email: dict, llm=None) -> dict:
-    return summarise(email_graph.invoke({"email": email}, config={"configurable": {"llm": llm}}))
+    cfg = obs.run_config("email_check", configurable={"llm": llm}, email_id=email.get("email_id"))
+    return summarise(email_graph.invoke({"email": email}, config=cfg))
 
 
 # ---------- inbox mode: every email in parallel
@@ -254,8 +256,8 @@ def totals(state: InboxState) -> dict:
 
 def build_inbox():
     g = StateGraph(InboxState)
-    g.add_node("one_email", one_email)
-    g.add_node("totals", totals)
+    g.add_node("one_email", obs.traced("inbox", "one_email", one_email))
+    g.add_node("totals", obs.traced("inbox", "totals", totals))
     g.add_conditional_edges(START, fan_out, ["one_email"])
     g.add_edge("one_email", "totals")
     g.add_edge("totals", END)
@@ -267,6 +269,7 @@ inbox_graph = build_inbox()
 
 def run_inbox(llm=None, max_concurrency: int = 4) -> dict:
     emails = D.emails().drop(columns=["received"]).to_dict("records")
-    out = inbox_graph.invoke({"emails": emails}, config={"max_concurrency": max_concurrency, "configurable": {"llm": llm}})
+    cfg = obs.run_config("inbox_run", configurable={"llm": llm}, emails=len(emails)) | {"max_concurrency": max_concurrency}
+    out = inbox_graph.invoke({"emails": emails}, config=cfg)
     done = sorted(out["done"], key=lambda r: r["email"].get("email_id") or "")
     return {"totals": out["totals"], "emails": done}

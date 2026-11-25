@@ -14,6 +14,7 @@ from langgraph.graph import END, START, StateGraph
 
 import config as C
 from agent import data as D
+from agent import obs
 from agent import rules as R
 
 CHECKS = ["window", "invoice", "quantity", "repeat"]
@@ -182,12 +183,12 @@ def explain(state: ClaimState) -> dict:
 
 def build():
     g = StateGraph(ClaimState)
-    g.add_node("load_claim", load_claim)
-    g.add_node("not_found", not_found)
+    g.add_node("load_claim", obs.traced("claims", "load_claim", load_claim))
+    g.add_node("not_found", obs.traced("claims", "not_found", not_found))
     for name, fn in [("window", window), ("invoice", invoice), ("quantity", quantity), ("repeat", repeat)]:
-        g.add_node(name, fn)
-    g.add_node("decide", decide)
-    g.add_node("explain", explain)
+        g.add_node(name, obs.traced("claims", name, fn))
+    g.add_node("decide", obs.traced("claims", "decide", decide))
+    g.add_node("explain", obs.traced("claims", "explain", explain))
     g.add_edge(START, "load_claim")
     g.add_conditional_edges("load_claim", route_found, CHECKS + ["not_found"])
     g.add_edge(CHECKS, "decide")                      # waits for all four checks
@@ -203,7 +204,7 @@ graph = build()
 def check_claim(claim_no: str = "", claim: dict | None = None) -> dict:
     """Check a register claim by number, or a claim already built (from an email)."""
     start = {"claim_no": claim["claim_no"], "claim": claim} if claim else {"claim_no": claim_no}
-    out = graph.invoke(start | {"checks": []})
+    out = graph.invoke(start | {"checks": []}, obs.run_config("claim_check", claim_no=start["claim_no"]))
     c = out.get("claim") or {}
     claim = {k: c.get(k) for k in ["claim_no", "claim_date", "stockist_code", "cnf_code", "sku_code", "batch_no",
                                    "qty", "claim_value", "claim_type", "original_invoice_ref", "status",

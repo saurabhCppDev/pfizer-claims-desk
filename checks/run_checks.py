@@ -9,6 +9,7 @@
 Run:  python checks/run_checks.py        (exit code 1 if anything is wrong)
 """
 import csv
+import os
 import sys
 import time
 from collections import Counter
@@ -142,4 +143,5 @@ def main():
 
 
 if __name__ == "__main__":
+    os.environ.setdefault("LOG_LEVEL", "WARNING")    # 360 claims x 7 steps would flood the console
     sys.exit(main())

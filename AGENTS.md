@@ -55,6 +55,9 @@ REVIEW_DB moves it). On Vercel the disk is temporary, so deploy needs a hosted P
 - Tests never call the real model (tests/conftest.py blocks it). Use the FakeLLM in tests/test_email.py.
 - The frontend stays in `public/` as plain HTML, CSS and JavaScript.
 - Secrets live only in `.env` locally and in Vercel environment variables. Never commit them.
+- Log with `obs.log(event, **fields)`, never print. New graph nodes are wrapped with `obs.traced(graph, step, fn)`.
+  Never log keys or email bodies. Every JSON answer goes out through `answer()` in app.py (adds versions).
+- CI (.github/workflows/ci.yml) must stay green: tests, the Postgres review test and the check set.
 
 ## How to run
 ```
@@ -71,4 +74,6 @@ safe miss / wrong) and writes results.md; `tests/test_check_set.py` fails the bu
 Run both after every change.
 
 ## Current task
-Slices 1-3 and the check set done. Next: deploy (needs a hosted Postgres for reviews on Vercel).
+Observability added: JSON logs with request ids, step timing, model-call log, version stamps on
+answers and audit records, daily model-call cap, optional LangSmith, CI. Deployed at
+https://pfizer-claims-desk.vercel.app (Neon Postgres for reviews).

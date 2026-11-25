@@ -62,12 +62,20 @@ function claimFacts(c, money = {}) {
 }
 
 const busy = (text) => { $("#result").innerHTML = `<p class="placeholder">${esc(text)}</p>`; };
-const fail = (msg) => { $("#result").innerHTML = `<div class="decision bad"><div class="outcome">Error</div><p>${esc(msg)}</p></div>`; };
+const fail = (msg, rid) => { $("#result").innerHTML = `<div class="decision bad"><div class="outcome">Error</div><p>${esc(msg)}</p>${rid ? `<p class="small">Error id: <code>${esc(rid)}</code> ${stepsLink(rid)}</p>` : ""}</div>`; };
 
 async function getJSON(url, opts) {
   const r = await fetch(url, opts);
   const body = await r.json();
-  return { ok: r.ok, status: r.status, body };
+  return { ok: r.ok, status: r.status, body, rid: r.headers.get("X-Request-ID") };
+}
+
+const stepsLink = (rid) => rid ? `<button class="link show-steps" data-rid="${esc(rid)}">Show steps</button>` : "";
+
+// Which code, model, prompt, rules and data produced this screen, and the request id to find its logs.
+function footer(r) {
+  const v = r.versions || {};
+  return `<p class="muted foot">Request <code>${esc(r.request_id)}</code> · code ${esc(v.code)} · model ${esc(v.model)} · prompt ${esc(v.prompt)} · rules ${esc(v.rules)} · data ${esc(v.data)} ${stepsLink(r.request_id)}</p><div class="steps"></div>`;
 }
 
 // ---------- register claims
@@ -76,7 +84,7 @@ function renderClaim(r) {
   $("#result").innerHTML = decisionHtml(r.decision) + (c ? `
     <div class="claim"><h2>${esc(c.claim_no)} <span class="muted">expiry_claims.csv row ${c.row}</span></h2>${claimFacts(c, r.decision.money)}</div>`
       + reviewSlot({ claim_no: c.claim_no }, r.decision.outcome) : "")
-    + checksHtml(r.checks) + `<p class="muted foot">Model calls: ${r.model_calls}. Every rule above is plain code with a test.</p>`;
+    + checksHtml(r.checks) + `<p class="muted foot">Model calls: ${r.model_calls}. Every rule above is plain code with a test.</p>` + footer(r);
 }
 
 async function checkClaim(claimNo) {
@@ -85,8 +93,8 @@ async function checkClaim(claimNo) {
   $("#claim").value = claimNo;
   busy(`Checking ${claimNo}…`);
   try {
-    const { body } = await getJSON(`/api/claims/${encodeURIComponent(claimNo)}`);
-    if (!body.decision) throw new Error(body.detail || "No answer");
+    const { body, rid } = await getJSON(`/api/claims/${encodeURIComponent(claimNo)}`);
+    if (!body.decision) { fail(body.error || body.detail || "No answer", body.error_id || rid); return; }
     renderClaim(body);
   } catch (e) { fail(e.message); }
 }
@@ -141,15 +149,15 @@ function renderEmail(r) {
     </div>`;
   });
   html += `<h3>Draft reply <span class="muted small">(Commercial Finance edits and sends it)</span></h3>
-    <textarea class="reply" rows="10">${esc(r.reply)}</textarea>`;
+    <textarea class="reply" rows="10">${esc(r.reply)}</textarea>` + footer(r);
   $("#result").innerHTML = html;
 }
 
 async function checkEmail(url, opts, label) {
   busy(`${label}…`);
   try {
-    const { ok, body } = await getJSON(url, opts);
-    if (!ok) throw new Error(body.error || "No answer");
+    const { ok, body, rid } = await getJSON(url, opts);
+    if (!ok) { fail(body.error || "No answer", body.error_id || rid); return; }
     renderEmail(body);
   } catch (e) { fail(e.message); }
 }
@@ -312,3 +320,18 @@ $("#show-audit").addEventListener("click", async () => {
 });
 
 loadReviews();
+
+// ---------- the steps behind one request (this server's recent log lines)
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest(".show-steps");
+  if (!b) return;
+  const box = b.closest(".decision, #result").querySelector(".steps") || b.parentElement;
+  const { body: lines } = await getJSON(`/api/logs/recent?request_id=${encodeURIComponent(b.dataset.rid)}`);
+  if (!lines.length) { box.innerHTML = `<p class="muted small">No log lines for this request on this server instance (Vercel may have served it from another one).</p>`; return; }
+  const t0 = Date.parse(lines[0].ts);
+  box.innerHTML = `<table class="ev"><thead><tr><th>+ms</th><th>Event</th><th>Step</th><th>Status</th><th>ms</th><th>Detail</th></tr></thead><tbody>${
+    lines.map((l) => `<tr><td>${Date.parse(l.ts) - t0}</td><td>${esc(l.event)}</td><td>${esc([l.graph, l.step].filter(Boolean).join(" / "))}</td>
+      <td>${esc(l.status ?? "")}</td><td>${esc(l.ms ?? l.seconds ?? "")}</td>
+      <td>${esc(l.outcome || l.decision || (l.checks ? Object.entries(l.checks).map(([k, v]) => k + ": " + v).join(", ") : "") || l.path || l.error_type || "")}</td></tr>`).join("")
+  }</tbody></table>`;
+});

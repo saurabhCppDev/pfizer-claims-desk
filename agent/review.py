@@ -23,6 +23,7 @@ from langgraph.store.base import BaseStore
 from langgraph.types import Command, interrupt
 
 from agent import data as D
+from agent import obs
 from agent import rules as R
 from agent.graph import inr
 
@@ -61,8 +62,10 @@ def triage(state: ReviewState, *, store: BaseStore) -> Command:
     if p["decision"]["outcome"] == "Approve" and not needs_person:
         auto = {"decision": "approve", "reviewer": "Rules (straight through)",
                 "reason": "Every check passed; no value limit applies (Neha Bansal, 20 Nov)."}
+        obs.log("review_auto_approved", thread_id=state["thread_id"])
         return Command(goto="record", update={"answer": auto})
     store.put(("pending",), state["thread_id"], _summary(state))
+    obs.log("review_opened", thread_id=state["thread_id"], recommendation=p["decision"]["outcome"])
     return Command(goto="human")
 
 
@@ -80,6 +83,7 @@ def validate(state: ReviewState) -> Command:
     decision, reason, who = a.get("decision"), (a.get("reason") or "").strip(), (a.get("reviewer") or "").strip()
 
     def again(msg):
+        obs.log("decision_refused", level="warning", thread_id=state["thread_id"], decision=decision, why=msg)
         return Command(goto="human", update={"error": msg})
 
     if decision not in DECISIONS:
@@ -92,6 +96,7 @@ def validate(state: ReviewState) -> Command:
         return again(f"A reason of at least {MIN_REASON} characters is needed for {why}.")
     if decision not in FINAL:                            # hold / ask the stockist: note it, keep the claim open
         note = {"decision": DECISIONS[decision], "reviewer": who, "reason": reason, "at": _now()}
+        obs.log("review_note", thread_id=state["thread_id"], decision=DECISIONS[decision], reviewer=who)
         return Command(goto="human", update={"history": [note], "error": None})
     return Command(goto="record", update={"error": None, "answer": a | {"override": override}})
 
@@ -130,18 +135,21 @@ def record(state: ReviewState, *, store: BaseStore) -> dict:
            "clauses": sorted({f"{_short(ct['source'])} {ct['where']}" for ch in p.get("checks", [])
                               for ct in ch.get("cite", []) if ch["status"] != R.PASS}),
            "evidence": [f"{ev['file']} row {ev.get('row') or ev.get('id')}" for ch in p.get("checks", [])
-                        for ev in ch.get("evidence", [])]} | _money(p, a["decision"])
+                        for ev in ch.get("evidence", [])],
+           "versions": obs.versions(), "request_id": obs.REQUEST_ID.get()} | _money(p, a["decision"])
     store.put(("audit",), state["thread_id"], rec)
     store.delete(("pending",), state["thread_id"])
+    obs.log("decision_recorded", thread_id=state["thread_id"], decision=rec["decision"], override=rec["override"],
+            reviewer=rec["reviewer"], **{k: rec[k] for k in ("approved_inr", "blocked_inr", "to_reverse_inr") if k in rec})
     return {"record": rec}
 
 
 def build(checkpointer, store):
     g = StateGraph(ReviewState)
-    g.add_node("triage", triage, destinations=("human", "record"))
-    g.add_node("human", human)
-    g.add_node("validate", validate, destinations=("human", "record"))
-    g.add_node("record", record)
+    g.add_node("triage", obs.traced("review", "triage", triage), destinations=("human", "record"))
+    g.add_node("human", obs.traced("review", "human", human))
+    g.add_node("validate", obs.traced("review", "validate", validate), destinations=("human", "record"))
+    g.add_node("record", obs.traced("review", "record", record))
     g.add_edge(START, "triage")
     g.add_edge("human", "validate")
     g.add_edge("record", END)
@@ -160,21 +168,27 @@ def _postgres_url():
     return os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
 
 
+def postgres_backend(url: str):
+    """Checkpointer and store on one small connection pool (Neon's pooled URL works: no prepared statements)."""
+    from langgraph.checkpoint.postgres import PostgresSaver
+    from langgraph.store.postgres import PostgresStore
+    from psycopg.rows import dict_row
+    from psycopg_pool import ConnectionPool
+    pool = ConnectionPool(url, min_size=0, max_size=4, open=True, timeout=10, check=ConnectionPool.check_connection,
+                          kwargs={"autocommit": True, "prepare_threshold": None, "row_factory": dict_row})
+    saver, store = PostgresSaver(pool), PostgresStore(pool)
+    saver.setup()
+    store.setup()
+    return saver, store
+
+
 def graph():
     global _GRAPH, BACKEND
     with _LOCK:
         if _GRAPH is None:
             url = _postgres_url()
             if url:
-                from langgraph.checkpoint.postgres import PostgresSaver
-                from langgraph.store.postgres import PostgresStore
-                from psycopg.rows import dict_row
-                from psycopg_pool import ConnectionPool
-                pool = ConnectionPool(url, min_size=0, max_size=4, open=True, timeout=10, check=ConnectionPool.check_connection,
-                                      kwargs={"autocommit": True, "prepare_threshold": None, "row_factory": dict_row})
-                saver, store = PostgresSaver(pool), PostgresStore(pool)
-                saver.setup()
-                store.setup()
+                saver, store = postgres_backend(url)
                 BACKEND = "postgres"
             else:
                 from langgraph.checkpoint.sqlite import SqliteSaver
@@ -233,7 +247,8 @@ def start(package: dict, g=None) -> dict:
     with _LOCK:
         current = status(tid, g)
         if current["state"] == "not_started":
-            g.invoke({"thread_id": tid, "package": package}, _config(tid))
+            g.invoke({"thread_id": tid, "package": package},
+                     obs.run_config("review_open", configurable={"thread_id": tid}, thread_id=tid))
         return status(tid, g)
 
 
@@ -242,7 +257,8 @@ def decide(thread_id: str, answer: dict, g=None) -> dict:
     with _LOCK:
         if status(thread_id, g)["state"] != "awaiting_review":
             return status(thread_id, g) | {"error": "This claim is not waiting for a decision."}
-        g.invoke(Command(resume=answer), _config(thread_id))
+        g.invoke(Command(resume=answer), obs.run_config("review_decision", configurable={"thread_id": thread_id},
+                                                        thread_id=thread_id))
         return status(thread_id, g)
 
 

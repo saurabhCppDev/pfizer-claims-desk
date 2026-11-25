@@ -14,6 +14,8 @@ agent/llm.py      the model provider (OpenRouter)
 agent/prompts.py  every prompt
 agent/email_reader.py  the form the model fills in, and the code that checks it
 agent/email_graph.py   email graph and inbox mode (LangGraph, Send)
+agent/obs.py      logs, request ids, step timing, versions, LangSmith hooks
+agent/usage.py    daily cap on model calls
 agent/review.py   human review: interrupt, checkpointer, audit log (LangGraph Store)
 store/            reviews.sqlite: paused reviews and decisions (git-ignored)
 cache/            the model's reading of each email (so no email is paid for twice)
@@ -38,7 +40,27 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `GET /api/reviews/status?thread_id=` | where one review stands |
 | `POST /api/reviews/decision` | a person's decision: approve, reject, hold, ask the stockist |
 | `GET /api/audit`, `GET /api/audit.csv` | every decision with its checks, clauses and evidence rows |
+| `GET /api/logs/recent?request_id=` | this instance's recent log lines, for one request or all |
 | `GET /api/cleaning-log` | every cleaning step applied to the data |
+
+## Observability
+
+- **Logs:** one JSON line per request, per graph step (graph, step, status, ms, outcome) and per model call
+  (model, prompt version, tokens, cost, seconds, calls today), on stdout. Vercel shows them under Logs (kept 1 hour
+  on Hobby). Never logged: keys and email bodies.
+- **Request id:** every response carries `X-Request-ID` (and `request_id` in JSON). An unexpected error returns
+  `{"error", "error_id"}`; the id finds its log lines: `GET /api/logs/recent?request_id=...` (this instance's
+  recent lines), or search Vercel's logs. On the page, **Show steps** under any result does the same.
+- **Versions:** every answer and every audit record carries `versions`: code (git commit), model, prompt
+  version, a fingerprint of the policy numbers in `config.py`, and a fingerprint of the CSVs in `data/`. The
+  audit CSV has them as columns, so any past decision can be traced to what produced it.
+- **Health:** `/api/health` shows versions, review store, model calls today against the cap, and tracing on/off.
+- **Daily cap:** `MODEL_CALLS_PER_DAY` (default 40) real model calls per UTC day, counted in the review store.
+- **LangSmith (optional):** set `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT` in Vercel.
+  Every graph run is traced with its steps, inputs and outputs, tagged with the request id and versions.
+  This sends claim and email text to LangChain's cloud; the extracts are fictional, production needs IT review.
+- **CI:** `.github/workflows/ci.yml` runs every test (including the review flow on a real Postgres) and the
+  check set on each push. Vercel still deploys on push; check the Actions tab before trusting a deploy.
 
 ## Run it
 ```

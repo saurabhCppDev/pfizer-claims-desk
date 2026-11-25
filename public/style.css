@@ -99,3 +99,5 @@ textarea { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
 .opts { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .opt { display: inline-flex; gap: 6px; align-items: center; color: var(--ink) !important; margin-top: 0 !important; }
 .review .decision { width: 100%; }
+.steps table { margin-top: 6px; }
+code { font-size: 12px; }

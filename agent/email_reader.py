@@ -20,6 +20,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
 from agent import data as D
+from agent import obs, usage
 from agent import prompts as P
 from agent import rules as R
 
@@ -98,18 +99,30 @@ def read_email(email: dict, llm=None) -> tuple[dict, dict]:
     key = _cache_key(DEFAULT_MODEL, text)
     hit = _load_cache().get(key)
     if hit:
+        obs.log("model_cache_hit", email_id=email.get("email_id"), model=hit["model"], prompt=P.PROMPT_VERSION)
         return hit["reading"], {"model_calls": 0, "cached": True, "model": hit["model"], "tokens": hit.get("tokens"),
                                 "parsed_at": hit.get("parsed_at")}
+    calls = usage.take_model_call(reason=str(email.get("email_id")))
     t0 = time.time()
     model = (llm or get_llm(max_tokens=4000, timeout=90)).with_structured_output(EmailReading, include_raw=True, method=METHOD)
-    out = model.invoke([SystemMessage(P.EMAIL_READER.format(sku_list=sku_list())), HumanMessage(text)])
+    try:
+        out = model.invoke([SystemMessage(P.EMAIL_READER.format(sku_list=sku_list())), HumanMessage(text)])
+    except Exception as err:
+        obs.log("model_call_failed", level="warning", email_id=email.get("email_id"), model=DEFAULT_MODEL,
+                error_type=type(err).__name__, error=str(err)[:300], seconds=round(time.time() - t0, 2))
+        raise
     if out.get("parsed") is None:
+        obs.log("model_answer_unusable", level="warning", email_id=email.get("email_id"), model=DEFAULT_MODEL,
+                error=str(out.get("parsing_error"))[:300], seconds=round(time.time() - t0, 2))
         raise ValueError(f"The model's answer did not fit the form: {out.get('parsing_error')}")
     reading = out["parsed"].model_dump()
-    usage = getattr(out.get("raw"), "usage_metadata", None) or {}
-    tokens = {k: usage.get(k) for k in ("input_tokens", "output_tokens", "total_tokens")}
+    usage_meta = getattr(out.get("raw"), "usage_metadata", None) or {}
+    tokens = {k: usage_meta.get(k) for k in ("input_tokens", "output_tokens", "total_tokens")}
+    cost = ((getattr(out.get("raw"), "response_metadata", None) or {}).get("token_usage") or {}).get("cost")
     meta = {"model_calls": 1, "cached": False, "model": DEFAULT_MODEL, "tokens": tokens,
-            "seconds": round(time.time() - t0, 2), "parsed_at": time.strftime("%Y-%m-%d %H:%M")}
+            "seconds": round(time.time() - t0, 2), "parsed_at": time.strftime("%Y-%m-%d %H:%M"), "cost_usd": cost}
+    obs.log("model_call", email_id=email.get("email_id"), model=DEFAULT_MODEL, prompt=P.PROMPT_VERSION, method=METHOD,
+            seconds=meta["seconds"], cost_usd=cost, calls_today=calls, **tokens)
     _save_cache(key, {"reading": reading, "model": DEFAULT_MODEL, "tokens": tokens, "parsed_at": meta["parsed_at"],
                       "email_id": email.get("email_id")})
     return reading, meta

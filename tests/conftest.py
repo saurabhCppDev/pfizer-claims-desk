@@ -1,11 +1,19 @@
-"""Tests never reach the real model: no key needed, no credit spent.
+"""Tests never reach the real model and never touch the local review store.
 
-agent.llm loads .env when it is first imported, so removing the key from the environment is not enough.
-Instead get_llm itself is replaced; tests that need a model pass a fake one explicitly.
+- agent.llm loads .env when it is first imported, so removing the key from the environment is not enough:
+  get_llm itself is replaced. Tests that need a model pass a fake one explicitly.
+- The review store (and the model-call counter kept in it) goes to a temporary file, not store/reviews.sqlite.
+- The daily model-call cap is lifted, except in the test that checks the cap.
 """
-import pytest
+import os
+import tempfile
 
-import agent.llm
+os.environ["REVIEW_DB"] = os.path.join(tempfile.mkdtemp(prefix="claims_desk_tests_"), "reviews.sqlite")
+os.environ.setdefault("MODEL_CALLS_PER_DAY", "100000")
+
+import pytest  # noqa: E402
+
+import agent.llm  # noqa: E402
 
 
 def _no_model(*args, **kwargs):

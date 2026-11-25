@@ -1,0 +1,43 @@
+name: ci
+
+# Every push and pull request: all tests (including the review flow on a real Postgres) and the check set.
+# No model key is used: tests block the real model and the check set reads emails from the parse cache.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: reviews
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MODEL: baidu/ernie-5.5-flash-preview:free      # the parse cache is keyed by model; must match the deploy
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/reviews
+      LOG_LEVEL: WARNING
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt pytest httpx
+      - name: Tests (rules, data, graphs, email, review on SQLite and Postgres, observability, check set)
+        run: pytest -q
+      - name: Check set report
+        run: python checks/run_checks.py
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-set-results
+          path: checks/results.md
