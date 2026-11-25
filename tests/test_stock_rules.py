@@ -12,6 +12,18 @@ def on(rsl_share):
     return EXP - timedelta(days=round(rsl_share * LIFE))
 
 
+def test_rsl_is_the_share_of_total_shelf_life_left():
+    assert S.rsl(MFG, MFG, EXP) == 1.0 and S.rsl(EXP, MFG, EXP) == 0.0
+    assert S.rsl(MFG + timedelta(days=365), MFG, EXP) == 0.5
+    assert S.rsl(EXP + timedelta(days=73), MFG, EXP) == -0.1                 # past expiry goes negative
+
+
+def test_a_return_is_judged_14_days_on_the_road():
+    assert S.after_transit(date(2026, 9, 30)) == date(2026, 10, 14)        # Schedule 2 §2.5: 10 to 14 days
+    on_arrival = S.rsl(S.after_transit(on(0.60) - timedelta(days=14)), MFG, EXP)
+    assert round(on_arrival, 2) == 0.60                                       # leaves at 62%, arrives at 60%
+
+
 def test_shelf_bands_at_70_and_60_percent():
     assert S.shelf_band(on(0.70), MFG, EXP)["band"] == S.OK
     assert S.shelf_band(on(0.70) + timedelta(days=1), MFG, EXP)["band"] == S.WARNING
