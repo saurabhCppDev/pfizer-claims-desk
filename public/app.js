@@ -67,9 +67,9 @@ async function loadHealth() {
 }
 
 /* Two themes, light and dark. The page starts in the saved choice (set before first paint by the script in
-   index.html's head), or the system's if none is saved. The button shows what a click switches to. */
+   index.html's head), or dark if none is saved. The button shows what a click switches to. */
 function applyTheme(name, save = false) {
-  const t = name === "dark" ? "dark" : "light", next = t === "dark" ? "light" : "dark";
+  const t = name === "light" ? "light" : "dark", next = t === "dark" ? "light" : "dark";
   document.documentElement.dataset.theme = t;
   $("#theme").innerHTML = icon(t === "dark" ? "sun" : "moon");
   $("#theme").setAttribute("aria-label", `Switch to ${next} mode`);

@@ -9,8 +9,9 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="/style.css">
-<script>/* light or dark before first paint: the saved choice, else the system's */
-try { var t = localStorage.getItem("theme"); document.documentElement.dataset.theme = (t === "light" || t === "dark") ? t : (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"); } catch (e) {}
+<script>/* light or dark before first paint: the saved choice, else dark */
+document.documentElement.dataset.theme = "dark";
+try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch (e) {}
 </script>
 </head>
 <body>
@@ -51,7 +52,7 @@ try { var t = localStorage.getItem("theme"); document.documentElement.dataset.th
     <kbd aria-hidden="true">/</kbd>
   </form>
   <div class="chips" id="health" aria-label="System status"></div>
-  <button class="icon-btn" id="theme" type="button" aria-label="Switch to dark mode"><svg class="icon"><use href="#i-moon"/></svg></button>
+  <button class="icon-btn" id="theme" type="button" aria-label="Switch to light mode"><svg class="icon"><use href="#i-sun"/></svg></button>
   <button class="icon-btn" id="help" type="button" aria-label="Keyboard shortcuts"><svg class="icon"><use href="#i-keys"/></svg></button>
 </header>
 

@@ -17,7 +17,7 @@
   --row: 36px; --gap: 8px; --pad: 12px;
   --ease: cubic-bezier(.2, .7, .2, 1);
 }
-/* Two themes only. index.html sets data-theme before first paint (saved choice, else the system's). */
+/* Two themes only. index.html sets data-theme before first paint (saved choice, else dark). */
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #0b1120; --surface: #111827; --surface-2: #172033; --surface-3: #1e293b;
