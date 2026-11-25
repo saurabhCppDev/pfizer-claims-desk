@@ -22,7 +22,6 @@ jobs:
     env:
       MODEL: baidu/ernie-5.5-flash-preview:free      # the parse cache is keyed by model; must match the deploy
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/reviews
-      LOG_LEVEL: WARNING
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

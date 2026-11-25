@@ -4,12 +4,14 @@
   get_llm itself is replaced. Tests that need a model pass a fake one explicitly.
 - The review store (and the model-call counter kept in it) goes to a temporary file, not store/reviews.sqlite.
 - The daily model-call cap is lifted, except in the test that checks the cap.
+- Logs are at INFO, so the observability tests can read step lines.
 """
 import os
 import tempfile
 
 os.environ["REVIEW_DB"] = os.path.join(tempfile.mkdtemp(prefix="claims_desk_tests_"), "reviews.sqlite")
 os.environ.setdefault("MODEL_CALLS_PER_DAY", "100000")
+os.environ["LOG_LEVEL"] = "INFO"           # observability tests read info lines, whatever the shell sets
 
 import pytest  # noqa: E402
 
