@@ -23,8 +23,8 @@ jobs:
       MODEL: baidu/ernie-5.5-flash-preview:free      # the parse cache is keyed by model; must match the deploy
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/reviews
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -36,7 +36,7 @@ jobs:
         run: python checks/run_checks.py
       - name: Keep the report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: check-set-results
           path: checks/results.md
