@@ -1,0 +1,2 @@
+# Keep LF everywhere: the email parse cache is keyed on the exact email text.
+* text=auto eol=lf

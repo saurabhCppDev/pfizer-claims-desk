@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claims Desk</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Claims desk</h1>
+    <p class="sub">Checks each stockist claim against the returns policy before a credit note is raised. A person decides; every fact shows the file and row it came from.</p>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="pending" role="tab">Pending</button>
+      <button class="tab" data-tab="inbox" role="tab">Inbox</button>
+      <button class="tab" data-tab="paste" role="tab">Paste email</button>
+      <button class="tab" data-tab="reviews" role="tab">Reviews</button>
+    </nav>
+
+    <section data-panel="pending">
+      <form id="lookup">
+        <label for="claim">Claim number</label>
+        <div class="row">
+          <input id="claim" placeholder="CLM-2510-00923" autocomplete="off" spellcheck="false">
+          <button>Check</button>
+        </div>
+      </form>
+      <div class="queue-head"><h2>Pending queue</h2><span id="queue-count" class="muted"></span></div>
+      <ul id="queue" class="queue"><li class="muted">Loading…</li></ul>
+    </section>
+
+    <section data-panel="inbox" hidden>
+      <div class="queue-head"><h2>Claims mailbox</h2><button id="run-inbox" class="link">Check all</button></div>
+      <ul id="inbox" class="queue"><li class="muted">Loading…</li></ul>
+    </section>
+
+    <section data-panel="paste" hidden>
+      <form id="paste">
+        <label for="p-from">From</label>
+        <input id="p-from" placeholder="Stockist name" autocomplete="off">
+        <label for="p-code">Stockist code (mailbox rule)</label>
+        <input id="p-code" placeholder="STK0047, or leave blank" autocomplete="off">
+        <label for="p-subject">Subject</label>
+        <input id="p-subject" autocomplete="off">
+        <label for="p-body">Email text</label>
+        <textarea id="p-body" rows="8" placeholder="Paste the stockist's email here"></textarea>
+        <p class="muted small">Checked in memory; nothing is saved to the data. Uses one model call unless this exact email was read before.</p>
+        <button class="primary">Check email</button>
+      </form>
+    </section>
+    <section data-panel="reviews" hidden>
+      <div class="queue-head"><h2>Waiting for a person</h2><button id="show-audit" class="link">Decisions</button></div>
+      <ul id="reviews" class="queue"><li class="muted">Loading…</li></ul>
+    </section>
+  </aside>
+
+  <section id="result">
+    <p class="placeholder">Pick a pending claim or an email, or paste one.</p>
+  </section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

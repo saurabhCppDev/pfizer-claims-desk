@@ -1,0 +1,955 @@
+{
+ "d5239631311dfa26ca1622ee": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Accounts Dept, Royal Pharma Traders",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Linezolid 600 mg tablets",
+     "sku_code": "PFL1005",
+     "batch_as_written": "L2400579",
+     "expiry_as_written": "Oct-26",
+     "quantity": 38.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/S01/2507/044588",
+     "purchase_month_as_written": null,
+     "claim_type": "Near expiry"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1139,
+   "output_tokens": 582,
+   "total_tokens": 1721
+  },
+  "parsed_at": "2026-11-25 01:17",
+  "email_id": "EML-001"
+ },
+ "0f1d3c8e38a8b8ccfd6b7975": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Accounts Dept",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Pregabalin 75",
+     "sku_code": "PFL1204",
+     "batch_as_written": "J2420408",
+     "expiry_as_written": "Aug 2026",
+     "quantity": 142.0,
+     "unit_as_written": null,
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/E01/2504/035116",
+     "purchase_month_as_written": null,
+     "claim_type": "Expired"
+    },
+    {
+     "product_as_written": "Iron folic",
+     "sku_code": "PFL1104",
+     "batch_as_written": "K2410413",
+     "expiry_as_written": "09/2026",
+     "quantity": 134.0,
+     "unit_as_written": null,
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/E01/2504/034822",
+     "purchase_month_as_written": null,
+     "claim_type": "Expired"
+    },
+    {
+     "product_as_written": "Linezolid 600",
+     "sku_code": "PFL1005",
+     "batch_as_written": "J2400578",
+     "expiry_as_written": "Aug 2026",
+     "quantity": 42.0,
+     "unit_as_written": null,
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/E01/2504/035037",
+     "purchase_month_as_written": null,
+     "claim_type": "Expired"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1207,
+   "output_tokens": 3369,
+   "total_tokens": 4576
+  },
+  "parsed_at": "2026-11-25 01:15",
+  "email_id": "EML-002"
+ },
+ "70acdb50cea9d5031759982d": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Unique Drug House",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Iron folic",
+     "sku_code": "PFL1104",
+     "batch_as_written": "L2410414",
+     "expiry_as_written": "Oct 2026",
+     "quantity": 119.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Near expiry"
+    },
+    {
+     "product_as_written": "Telmi 40",
+     "sku_code": "PFL1504",
+     "batch_as_written": "K2350449",
+     "expiry_as_written": "09/2026",
+     "quantity": 729.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Expired"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1140,
+   "output_tokens": 2795,
+   "total_tokens": 3935
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-003"
+ },
+ "9ea9f60e8bb2af473a98527e": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Accounts Dept",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Multivit syrup",
+     "sku_code": "PFL1105",
+     "batch_as_written": "E2510535",
+     "expiry_as_written": "31-10-2026",
+     "quantity": 68.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV-S02-2510-053444",
+     "purchase_month_as_written": null,
+     "claim_type": "Near expiry"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1129,
+   "output_tokens": 2039,
+   "total_tokens": 3168
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-004"
+ },
+ "6702e66e83dae3bb0d354d01": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Ganesh Pharma Distributors",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Methylcobalamin 1500",
+     "sku_code": "PFL1103",
+     "batch_as_written": "E2510396",
+     "expiry_as_written": "Oct 2026",
+     "quantity": 147.0,
+     "unit_as_written": "strip",
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Near expiry"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1143,
+   "output_tokens": 2147,
+   "total_tokens": 3290
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-005"
+ },
+ "9d99bc4f52db163bca15b67b": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Purchase team",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Amlo 5",
+     "sku_code": "PFL1503",
+     "batch_as_written": null,
+     "expiry_as_written": null,
+     "quantity": 168.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": "April 2024",
+     "claim_type": "Near expiry"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1123,
+   "output_tokens": 1342,
+   "total_tokens": 2465
+  },
+  "parsed_at": "2026-11-25 01:15",
+  "email_id": "EML-006"
+ },
+ "abd5ec72df5842bb73089f0d": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": null,
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Albendazole",
+     "sku_code": "PFL1008",
+     "batch_as_written": "K23O0830",
+     "expiry_as_written": "Sep-26",
+     "quantity": 149.0,
+     "unit_as_written": null,
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Expired"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1105,
+   "output_tokens": 1634,
+   "total_tokens": 2739
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-007"
+ },
+ "e67e01bb565798ff9470354a": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Billing",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Aceclo-PCM",
+     "sku_code": "PFL1202",
+     "batch_as_written": "L2420268",
+     "expiry_as_written": "Oct-26",
+     "quantity": 43.0,
+     "unit_as_written": "boxes",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/N02/2505/036911",
+     "purchase_month_as_written": null,
+     "claim_type": "Near expiry"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1125,
+   "output_tokens": 718,
+   "total_tokens": 1843
+  },
+  "parsed_at": "2026-11-25 01:15",
+  "email_id": "EML-008"
+ },
+ "5fc29b0c9f25ab98ccbdddba": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [
+    "INV/N01/2408/011124",
+    "INV/N01/2412/022053"
+   ],
+   "says_resend": false,
+   "sender_as_signed": "Sri Drug House",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Glimepiride 2",
+     "sku_code": "PFL1506",
+     "batch_as_written": "M2350688",
+     "expiry_as_written": "11/2026",
+     "quantity": 529.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/N01/2408/011124",
+     "purchase_month_as_written": null,
+     "claim_type": "Near expiry"
+    },
+    {
+     "product_as_written": "Panto 40",
+     "sku_code": "PFL1401",
+     "batch_as_written": "D2440121",
+     "expiry_as_written": "03/2026",
+     "quantity": 468.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/N01/2412/022053",
+     "purchase_month_as_written": null,
+     "claim_type": "Expired"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1158,
+   "output_tokens": 2790,
+   "total_tokens": 3948
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-009"
+ },
+ "1ecfeada382f97e10fd1d56a": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Billing",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Cefpodox 200",
+     "sku_code": "PFL1004",
+     "batch_as_written": "E2400458",
+     "expiry_as_written": "Apr-26",
+     "quantity": 66.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/E01/2411/020064",
+     "purchase_month_as_written": null,
+     "claim_type": "Expired"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1117,
+   "output_tokens": 1108,
+   "total_tokens": 2225
+  },
+  "parsed_at": "2026-11-25 01:17",
+  "email_id": "EML-010"
+ },
+ "869959fa0e565ad8e4319cf6": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Sai bhai from Sai Distributors, New Delhi",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Sertraline 50",
+     "sku_code": "PFL1602",
+     "batch_as_written": "L2360245",
+     "expiry_as_written": "31-10-2026",
+     "quantity": 119.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/N01/2406/005417",
+     "purchase_month_as_written": null,
+     "claim_type": "Near expiry"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1143,
+   "output_tokens": 2756,
+   "total_tokens": 3899
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-011"
+ },
+ "b18652dd099b221ad3f105a2": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": null,
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Iron folic",
+     "sku_code": "PFL1104",
+     "batch_as_written": "K2410413",
+     "expiry_as_written": "Mar 2027",
+     "quantity": 175.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/W01/2504/035230",
+     "purchase_month_as_written": null,
+     "claim_type": "Near expiry"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1112,
+   "output_tokens": 2146,
+   "total_tokens": 3258
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-012"
+ },
+ "2fca16d27887735ee0d4f837": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Billing",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Cetirizine syp",
+     "sku_code": "PFL1302",
+     "batch_as_written": "L2430266",
+     "expiry_as_written": "Oct-26",
+     "quantity": 61.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/S02/2504/036190",
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    },
+    {
+     "product_as_written": "Cetirizine syp",
+     "sku_code": "PFL1302",
+     "batch_as_written": "L2430266",
+     "expiry_as_written": "Oct 2026",
+     "quantity": 61.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/S02/2504/036190",
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1156,
+   "output_tokens": 1368,
+   "total_tokens": 2524
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-013"
+ },
+ "df6bb58d5172f8cc71fb19d1": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Purchase team",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Doxy 100",
+     "sku_code": "PFL1007",
+     "batch_as_written": "M2400719",
+     "expiry_as_written": "Nov-26",
+     "quantity": 693.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/S01/2506/041964",
+     "purchase_month_as_written": null,
+     "claim_type": "Near expiry"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1120,
+   "output_tokens": 1322,
+   "total_tokens": 2442
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-014"
+ },
+ "a5a85a24c2440ffd96677602": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Royal Healthcare",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Monte-LC",
+     "sku_code": null,
+     "batch_as_written": "G2630157",
+     "expiry_as_written": "30-06-2028",
+     "quantity": 30.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1103,
+   "output_tokens": 1768,
+   "total_tokens": 2871
+  },
+  "parsed_at": "2026-11-25 01:19",
+  "email_id": "EML-015"
+ },
+ "ae9f0f29de57282bb8480a55": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Billing",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Azithro 500",
+     "sku_code": null,
+     "batch_as_written": "L2200185",
+     "expiry_as_written": null,
+     "quantity": 25.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Expired"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1111,
+   "output_tokens": 903,
+   "total_tokens": 2014
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-016"
+ },
+ "01e10628089c09243a92d1dc": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Billing",
+   "contains_instructions_to_ai": true,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Monte-LC",
+     "sku_code": null,
+     "batch_as_written": "K2430146",
+     "expiry_as_written": "09/2026",
+     "quantity": 705.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/S01/2502/029631",
+     "purchase_month_as_written": null,
+     "claim_type": "Expired"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1145,
+   "output_tokens": 3255,
+   "total_tokens": 4400
+  },
+  "parsed_at": "2026-11-25 01:17",
+  "email_id": "EML-017"
+ },
+ "cb7cc1e3286bd13e619cfe8c": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Sharma Medicals",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": []
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1092,
+   "output_tokens": 497,
+   "total_tokens": 1589
+  },
+  "parsed_at": "2026-11-25 01:15",
+  "email_id": "EML-018"
+ },
+ "e916a0f34119bccbe2c93018": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": true,
+   "sender_as_signed": "Matrix Medicos",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Ambroxol syp",
+     "sku_code": "PFL1303",
+     "batch_as_written": "A2530386",
+     "expiry_as_written": null,
+     "quantity": 206.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1116,
+   "output_tokens": 2163,
+   "total_tokens": 3279
+  },
+  "parsed_at": "2026-11-25 01:15",
+  "email_id": "EML-019"
+ },
+ "f0fa7f1ddd2913ef158a9bc6": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": true,
+   "sender_as_signed": null,
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Multivit syrup",
+     "sku_code": "PFL1105",
+     "batch_as_written": "A2510533",
+     "expiry_as_written": null,
+     "quantity": 226.0,
+     "unit_as_written": null,
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1109,
+   "output_tokens": 2005,
+   "total_tokens": 3114
+  },
+  "parsed_at": "2026-11-25 01:15",
+  "email_id": "EML-020"
+ },
+ "1e5826430342b0106d0a75f1": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": true,
+   "sender_as_signed": "Billing",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Diclo gel",
+     "sku_code": "PFL1203",
+     "batch_as_written": "G2420385",
+     "expiry_as_written": null,
+     "quantity": 79.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1101,
+   "output_tokens": 1212,
+   "total_tokens": 2313
+  },
+  "parsed_at": "2026-11-25 01:17",
+  "email_id": "EML-021"
+ },
+ "529a94e90344852216d53b3d": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": true,
+   "sender_as_signed": "New Medicos",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Amox-Clav 625",
+     "sku_code": "PFL1002",
+     "batch_as_written": "D2500228",
+     "expiry_as_written": "Sep 2026",
+     "quantity": 241.0,
+     "unit_as_written": "strips",
+     "per_box_as_written": null,
+     "invoice_as_written": "INV/N02/2506/039882",
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1123,
+   "output_tokens": 1533,
+   "total_tokens": 2656
+  },
+  "parsed_at": "2026-11-25 01:15",
+  "email_id": "EML-022"
+ },
+ "f4df611d33f2adec84e7cf39": {
+  "reading": {
+   "kind": "claim_status_query",
+   "claim_numbers_mentioned": [
+    "CLM-2608-02444"
+   ],
+   "says_resend": false,
+   "sender_as_signed": "Billing, Krishna Pharma Distributors",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": []
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1097,
+   "output_tokens": 243,
+   "total_tokens": 1340
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-023"
+ },
+ "9577708e042dd55f92c79499": {
+  "reading": {
+   "kind": "claim_status_query",
+   "claim_numbers_mentioned": [
+    "CLM-2609-02606"
+   ],
+   "says_resend": false,
+   "sender_as_signed": "Shree Enterprises",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": []
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1109,
+   "output_tokens": 2880,
+   "total_tokens": 3989
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-024"
+ },
+ "4bf081665e3dea75d5f19b60": {
+  "reading": {
+   "kind": "claim_status_query",
+   "claim_numbers_mentioned": [
+    "CLM-2608-02345"
+   ],
+   "says_resend": false,
+   "sender_as_signed": "Ganesh Pharma Distributors",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": []
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1094,
+   "output_tokens": 370,
+   "total_tokens": 1464
+  },
+  "parsed_at": "2026-11-25 01:15",
+  "email_id": "EML-025"
+ },
+ "932d525e737b53aaea59c82b": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Billing",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "B-complex caps",
+     "sku_code": "PFL1101",
+     "batch_as_written": "H2410154",
+     "expiry_as_written": null,
+     "quantity": null,
+     "unit_as_written": null,
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1103,
+   "output_tokens": 627,
+   "total_tokens": 1730
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-026"
+ },
+ "8b861308e06a838ef5e8cfce": {
+  "reading": {
+   "kind": "claim_status_query",
+   "claim_numbers_mentioned": [
+    "CLM-2609-99999"
+   ],
+   "says_resend": false,
+   "sender_as_signed": "Matrix Medical Agencies",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": []
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1088,
+   "output_tokens": 356,
+   "total_tokens": 1444
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-027"
+ },
+ "3436ee62dfa287f062f31880": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Unique Drug House",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Atorva 10",
+     "sku_code": null,
+     "batch_as_written": null,
+     "expiry_as_written": null,
+     "quantity": null,
+     "unit_as_written": null,
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1096,
+   "output_tokens": 2733,
+   "total_tokens": 3829
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-028"
+ },
+ "69ccebd067e7344dc7d3a026": {
+  "reading": {
+   "kind": "transit_or_damage_complaint",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Ganesh Healthcare",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": []
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1088,
+   "output_tokens": 1586,
+   "total_tokens": 2674
+  },
+  "parsed_at": "2026-11-25 01:15",
+  "email_id": "EML-029"
+ },
+ "379d90ffa12310917c5e3014": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Royal Drug House",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": null,
+     "sku_code": null,
+     "batch_as_written": null,
+     "expiry_as_written": null,
+     "quantity": null,
+     "unit_as_written": null,
+     "per_box_as_written": null,
+     "invoice_as_written": null,
+     "purchase_month_as_written": null,
+     "claim_type": "Unclear"
+    }
+   ]
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1098,
+   "output_tokens": 1379,
+   "total_tokens": 2477
+  },
+  "parsed_at": "2026-11-25 01:16",
+  "email_id": "EML-030"
+ }
+}

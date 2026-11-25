@@ -1,0 +1,74 @@
+# Instructions for the coding agent
+
+Read this file before every task. Keep it short and keep it true.
+
+## What we are building
+A claims desk for Neha Bansal's Commercial Finance team. Every week they decide which stockist expiry,
+breakage and short-supply claims get a credit note. Today two people handle ~4,000 lines a year and do not
+check claims against billing, so duplicates, out-of-window claims and over-quantity claims get credited
+(last 4 quarters: ₹0.60 cr paid against hard rules, ₹1.68 cr that should have reached a person). The tool
+checks each claim against the returns policy and our sales, recommends approve / reject / needs a person,
+and shows the file, row and clause behind every fact. A person decides; nothing is written to SAP.
+
+## Architecture
+Claims graph (`agent/graph.py`), all plain code:
+```
+START -> load_claim --(not found)--> not_found -> END
+                    --(found)--> window | invoice | quantity | repeat   (parallel)
+                                     -> decide -> explain (template) -> END
+```
+Email graph (`agent/email_graph.py`):
+```
+START -> read (model: structured output, cached, retried once) -> verify (code) -> route by kind
+      claim lines  --Send per line--> check_line (claims graph as a subgraph) --> reply (template) -> END
+      no details / status question / anything else  -> no_details | status | other -> reply -> END
+Inbox mode: Send every email in claim_emails.csv through the email graph in parallel, then total.
+```
+Review graph (`agent/review.py`): a named person decides anything the rules don't pass straight through.
+```
+START -> triage --(Approve, every check passed)--> record -> END
+                --(otherwise)--> human (interrupt) -> validate --(no name / no reason / hold / ask stockist)--> human
+                                                             --(approve / reject)--> record -> END
+```
+Checkpointer (SqliteSaver) keeps paused reviews across requests and restarts; a LangGraph Store keeps the
+audit log ("audit",) and the open queue ("pending",). Locally both live in store/reviews.sqlite (git-ignored;
+REVIEW_DB moves it). On Vercel the disk is temporary, so deploy needs a hosted Postgres (PostgresSaver/Store).
+- `agent/data.py`  loads and cleans the CSVs once (cleaning log at /api/cleaning-log); every row keeps `_row`.
+- `agent/rules.py` the rules as plain functions; numbers come from `config.py`.
+- `agent/email_reader.py` the form the model fills in, the model call, and the code that checks the form:
+  every batch, invoice and quantity must appear in the email; batches must exist; near misses are suggested,
+  never corrected; a missing batch is worked out from our invoices but a person confirms it.
+- `agent/prompts.py` every prompt. Bump PROMPT_VERSION when a prompt changes (it is part of the cache key).
+- `cache/parsed_emails.json` the model's reading of each email, keyed by model + prompt version + text.
+- `config.py` every policy number with its document, clause, page and status (policy / confirmed / assumed).
+- Model: MODEL in .env (now a free OpenRouter model; the account has no credit). STRUCTURED_METHOD=json_schema.
+
+## Rules
+- Facts come from `agent/data.py`. The model never writes a batch number, date, quantity or amount that did
+  not come from the data.
+- Business rules live in plain Python in `agent/rules.py`, each with a pytest test at and either side of the limit.
+- Policy numbers live in `config.py` with their source. Never put a policy number in a rule or a prompt.
+- Never write to `data/`. Clean in memory and log the step in `data.LOG`.
+- Unknown claim, batch or invoice: say "not found" or send to a person. Never guess.
+- One small change per task. Run `pytest -q` after each change.
+- Do not add a database, a vector store, a new framework or a new folder without asking.
+- Tests never call the real model (tests/conftest.py blocks it). Use the FakeLLM in tests/test_email.py.
+- The frontend stays in `public/` as plain HTML, CSS and JavaScript.
+- Secrets live only in `.env` locally and in Vercel environment variables. Never commit them.
+
+## How to run
+```
+uv venv --python 3.12 .venv
+uv pip install --python .venv/Scripts/python.exe -r requirements.txt uvicorn pytest httpx
+.venv/Scripts/python.exe -m pytest -q
+.venv/Scripts/python.exe -m uvicorn app:app --reload
+```
+
+## Check set
+`checks/check_set.csv`: 20 records + 5 random pending claims, expected answers worked out from raw rows by
+`checks/hand_check.py` (imports nothing from agent/). `checks/run_checks.py` scores them (right / partly right /
+safe miss / wrong) and writes results.md; `tests/test_check_set.py` fails the build on any wrong answer.
+Run both after every change.
+
+## Current task
+Slices 1-3 and the check set done. Next: deploy (needs a hosted Postgres for reviews on Vercel).
