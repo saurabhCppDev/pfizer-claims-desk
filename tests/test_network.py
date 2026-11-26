@@ -104,3 +104,28 @@ def test_an_early_warning_batch_below_60_is_never_suggested_for_return(net):
     s = V.start(pkg, g)
     done = V.decide(s["thread_id"], {"decision": "sell_first", "reviewer": "Subhajit Banerjee"}, g)
     assert done["state"] == "decided" and "accepts short expiry" in done["record"]["action"]
+
+
+def test_dispatches_below_60_percent_come_to_425_cr_in_the_last_4_quarters(net):
+    """Problem #14: ₹4.25 cr shipped below 60% shelf life, Oct 2025 - Sep 2026; flagged, not blocked."""
+    t = net["summary"]["totals"]
+    assert cr(t["shipped_below_60"]) == 4.25
+    e01 = next(r for r in net["reviews"] if r["cnf_code"] == "CF-E01")
+    assert cr(e01["short_dispatch"]["value"]) == 1.06 and e01["short_dispatch"]["from"] == "01-10-2025"
+    assert sum(r["short_dispatch"]["lines"] for r in net["reviews"]) == 796
+
+
+def test_the_bulk_dispatch_test_agrees_with_the_rule_line_by_line():
+    from agent import data as D
+    from agent import stock_rules as S
+    sh = N.shipped_short()
+    for r in sh.sample(40, random_state=1).itertuples():
+        b = D.get_batch(r.batch_no)
+        assert S.dispatch_check(r.date.date(), b["mfg"].date(), b["exp"].date())["status"] == r.status
+
+
+def test_annapurna_was_sent_both_batches_below_60_percent():
+    """Inbox 26 Jun: 'one batch expires April 2027, which is only 10 months'. The 'fresh' one was just under 60% too."""
+    lines = {x["batch_no"]: x for x in N.invoice_shelf_life("INV/E01/2606/076199")}
+    assert round(lines["E2540483"]["rsl"], 3) == 0.435 and lines["E2540483"]["status"] == "below_60"
+    assert round(lines["J2540485"]["rsl"], 3) == 0.599 and lines["J2540485"]["status"] == "below_60"

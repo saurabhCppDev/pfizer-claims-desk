@@ -1,6 +1,6 @@
 # Check set results
 
-Run 26-11-2026 01:43. Expected answers were worked out from the raw rows by `checks/hand_check.py` (imports nothing from the tool); see `hand_checks.md`. No model calls: emails come from the parse cache.
+Run 26-11-2026 02:45. Expected answers were worked out from the raw rows by `checks/hand_check.py` (imports nothing from the tool); see `hand_checks.md`. No model calls: emails come from the parse cache.
 
 ## Check set (20 records)
 
@@ -43,7 +43,7 @@ Run 26-11-2026 01:43. Expected answers were worked out from the raw rows by `che
 
 ## Whole pending queue
 
-360 pending claims checked in 2.9s (plain code, no model).
+360 pending claims checked in 3.0s (plain code, no model).
 
 | Outcome | Claims | Value |
 |---|---|---|

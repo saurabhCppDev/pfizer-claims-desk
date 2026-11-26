@@ -13,6 +13,7 @@ from agent import rules as R
 _LOCK = threading.Lock()
 _CLAIMS: dict[str, dict] = {}
 _INBOX: dict | None = None
+_MESSAGES: dict[str, dict] = {}
 
 
 def late_transit_only(result: dict) -> bool:
@@ -62,3 +63,24 @@ def inbox_results() -> dict[str, dict]:
                 return res
             _INBOX = res
         return _INBOX
+
+
+def message_results() -> dict[str, dict]:
+    """Every real message (inbox export and voice notes) through the message graph: kind, answers, draft. From the
+    saved results when they match; otherwise worked out once per instance (readings come from the parse cache).
+    Errors are not kept, so a failed read is retried next time."""
+    from agent import message_graph as MG
+    with _LOCK:
+        if not _MESSAGES and saved.get("messages"):
+            _MESSAGES.update(saved.get("messages"))
+        missing = [m for m in MG.messages() if m["message_id"] not in _MESSAGES]
+        if missing:
+            t0 = time.perf_counter()
+            with obs.quiet():
+                out = MG.run_messages(only=[m["message_id"] for m in missing])
+            ok = {r["message"]["message_id"]: r for r in out["messages"] if "error" not in r}
+            _MESSAGES.update(ok)
+            obs.log("message_results", computed=len(missing), errors=out["totals"]["errors"],
+                    ms=round((time.perf_counter() - t0) * 1000, 1))
+            return {**_MESSAGES, **{r["message"]["message_id"]: r for r in out["messages"] if "error" in r}}
+        return dict(_MESSAGES)

@@ -171,6 +171,14 @@ def reply(state: EmailState) -> dict:
     elif ans and ans["type"] == "needs_details":
         out.append("To process a return we need, for each product: the product name, batch number, expiry, quantity in "
                    "strips/bottles, and the Pfizer invoice number it was supplied on.")
+    out += line_replies(results)
+    out += ["", "Regards,", "Commercial Finance"]
+    return {"reply": "\n".join(out)}
+
+
+def line_replies(results: list[dict]) -> list[str]:
+    """One sentence per checked claim line, for the stockist. Internal reasoning stays internal."""
+    out = []
     for r in results:
         w = r["as_written"]
         name = w.get("product_as_written") or "the product"
@@ -183,8 +191,7 @@ def reply(state: EmailState) -> dict:
         else:
             asks = _asks(r)
             out.append(f"- {what}: " + ("; ".join(asks).capitalize() + "." if asks else "we are checking this and will contact you."))
-    out += ["", "Regards,", "Commercial Finance"]
-    return {"reply": "\n".join(out)}
+    return out
 
 
 def build():

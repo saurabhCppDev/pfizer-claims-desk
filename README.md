@@ -1,6 +1,6 @@
 # Project Sankalp pilot: channel desk
 
-One LangGraph system, four desks, each for a named user with a weekly decision:
+One LangGraph system, four desks, each for a named user with a weekly decision, and an inbox of the real messages:
 
 - **Claims** (Neha Bansal's Commercial Finance team): checks each stockist claim against the returns policy
   (CO-POL-014 v4.2) and our sales before a credit note is raised. Recommends **Approve**, **Recommend reject** (a
@@ -12,6 +12,15 @@ One LangGraph system, four desks, each for a named user with a weekly decision:
   and which stockists already hold more than 2.5 months (an estimate) before the next scheme.
 - **Money** (the CFO): every claim of the last 12 months through the claims graph, and every other pool, each
   with its method and owner.
+- **Messages**: every email in the Commercial Operations mailbox export and every voice note in the case pack (32),
+  read once by the model and answered in code by the desk it belongs to: a short-expiry complaint gets the shelf life
+  of each batch on the invoice, a stock-out gets where that SKU sat on the last snapshot, a claim chase gets the
+  claim's checks and age, a scheme for approval gets its expiry cost. A draft reply for an outside sender; a note for
+  a colleague. Take-back promises go to Arjun.
+
+Also: one page per stockist (`#stockist/STK0007`: orders cut and where that stock is, cover, claims, short-dated
+dispatches); every dispatch below 60% shelf life on the C&F page (flagged, not blocked); and each pending claim's age
+against the 30 days of §5.6, with an "Over 30 days" filter on the queue.
 
 Every number on screen shows the CSV row or the policy clause it came from.
 
@@ -28,6 +37,9 @@ agent/llm.py      the model provider (OpenRouter)
 agent/prompts.py  every prompt
 agent/email_reader.py  the form the model fills in, and the code that checks it
 agent/email_graph.py   email graph and inbox mode (LangGraph, Send)
+agent/message_graph.py the second inbox: the mailbox export and voice notes, routed by kind (LangGraph, Send)
+agent/answers.py  what each kind of message gets back, in code, with rows and clauses
+agent/stockist.py one stockist on one page
 agent/obs.py      logs, request ids, step timing, versions, LangSmith hooks
 agent/usage.py    daily cap on model calls
 agent/review.py   human review: interrupt, checkpointer, audit log (LangGraph Store)
@@ -35,6 +47,8 @@ store/            reviews.sqlite: paused reviews and decisions (git-ignored)
 cache/            the model's reading of each email (so no email is paid for twice), and saved_results.json.gz: the
                   slow runs worked out once (checks/build_saved.py), used only while their fingerprint matches
 data/             the seven CSVs from the data pack (read only)
+messages/         real_messages.json: the 26 emails of 05_inbox_export.pdf and the 6 voice-note transcripts, as
+                  received (built by checks/build_messages.py, which needs pdftotext)
 public/           the page: app.js (claims, shared), desks.js (stock, schemes, money), style.css
 tests/            pytest; no API key needed
 checks/           check set: hand_check.py (independent), check_set.csv, run_checks.py, results.md
@@ -64,6 +78,8 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `GET /api/stock/actions`, `GET /api/stock/decisions` | open stock actions; every stock decision |
 | `GET /api/money`, `GET /api/money/month/{yyyy-mm}` | the annual pools; one month of claims through the claims graph |
 | `GET /api/stock.csv`, `GET /api/allocation.csv` | every batch with its band and rows; proposed shares per SKU |
+| `GET /api/stockists/{code}` | one stockist: orders cut and where that stock is now, cover (estimate), claims, short-dated dispatches |
+| `GET /api/messages`, `GET /api/messages/{id}` | the real messages with what each was read as; one message with its checks, answer and draft |
 
 **Queue order (Riskiest first):** recommended rejects on expiry claims, then claims that need a person (repeats, no invoice reference), then rejects that are only a late breakage or short-supply claim, then the rest; highest value first within each. The client's answer of 25 Nov: flag late transit claims but keep them in proportion, because the real leakage is repeats, claims more than 90 days after expiry and quantities above what was invoiced.
 

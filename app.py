@@ -152,6 +152,41 @@ def inbox_run():
     return answer(run_inbox())
 
 
+@app.get("/api/messages")
+def list_messages():
+    """The second inbox: every message in the Commercial Operations mailbox export and every voice-note transcript
+    in the case pack, with what each was read as and which desk answers it."""
+    from agent import message_graph as MG
+    res = queue.message_results()
+    rows = []
+    for m in MG.messages():
+        r = res.get(m["message_id"], {})
+        ans = r.get("answers") or []
+        rows.append({k: m.get(k) for k in ("message_id", "channel", "received_date", "from_name", "subject", "language")}
+                    | {"sender": m.get("from_name") or (r.get("reading") or {}).get("sender_as_signed"),
+                       "opening": " ".join(m.get("body", "").split()[:14]), "kind": r.get("kind"), "error": r.get("error"),
+                       "desk": ans[-1]["desk"] if ans else ("Claims" if r.get("lines") else None),
+                       "title": ans[-1]["title"] if ans else None,
+                       "take_back": any(c["check"] == "promise" for c in r.get("checks") or [])})
+    return JSONResponse(D.plain(rows))
+
+
+@app.get("/api/messages/{message_id}")
+def one_message(message_id: str):
+    """One real message: the reading, the checks, the desk's answer with its rows and clauses, and the draft."""
+    from agent import message_graph as MG
+    m = MG.get_message(message_id)
+    if m is None:
+        return answer({"error": f"No message {message_id} in messages/real_messages.json."}, status_code=404)
+    r = queue.message_results().get(m["message_id"])
+    if r is None or "error" in r:
+        try:
+            r = MG.check_message(m)
+        except (ValueError, PermissionError) as err:
+            return refused(err)
+    return answer(r)
+
+
 class OpenReview(BaseModel):
     claim_no: str = ""                           # a register claim, or
     email_id: str = ""                           # an inbox email line, or
@@ -299,6 +334,19 @@ def stock_cnf(cnf_code: str, as_of: str | None = None):
     if rev is None:
         return answer({"error": f"No C&F {cnf_code} in cnf_stock_snapshot.csv."}, status_code=404)
     return answer(rev | {"returns": [x for x in net["summary"]["returns"] if x["cnf_code"] == rev["cnf_code"]]})
+
+
+@app.get("/api/stockists/{code}")
+def stockist_page(code: str, as_of: str | None = None):
+    """One stockist: orders cut and where that stock sits now, cover (an estimate), claims, short-dated dispatches."""
+    from agent import stockist
+    try:
+        page = stockist.profile(code, as_of)
+    except ValueError as err:
+        return answer({"error": str(err)}, status_code=404)
+    if page is None:
+        return answer({"error": f"No stockist {code} in stockist_master.csv."}, status_code=404)
+    return answer(page)
 
 
 @app.get("/api/money")

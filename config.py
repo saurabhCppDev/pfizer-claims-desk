@@ -133,6 +133,10 @@ RULES = {
     "MIN_RSL_AT_DISPATCH": {
         "value": 0.60, "status": "policy", "doc": POLICY, "clause": "§7.1", "page": 4,
         "text": "Stock billed to a stockist must have RSL of at least 60% of total shelf life on the invoice date."},
+    "FLAG_SHORT_DISPATCH": {
+        "value": True, "status": "confirmed", "doc": D58, "clause": "Kavita Rao, 20 Nov", "page": None,
+        "text": "There are no approved exceptions: flag every dispatch below 60% RSL, don't block it. Stock below 60% "
+                "goes out only if the stockist agrees (§7.1)."},
     "BLOCK_DAYS_TO_EXPIRY": {
         "value": 60, "status": "policy", "doc": POLICY, "clause": "§7.1-7.2", "page": 4,
         "text": "C&Fs must not dispatch stock with less than 60 days to expiry; it moves to blocked stock and is "
@@ -184,6 +188,30 @@ RULES = {
         "value": 2.5, "status": "policy", "doc": POLICY, "clause": "§4.5", "page": 3,
         "text": "No scheme on an SKU to a stockist whose closing stock exceeds 2.5 months. Arjun (18 Nov): estimate "
                 "it from what the stockist bought against his normal monthly purchases, and label it an estimate."},
+    # ---- what the real messages raise (messages/real_messages.json, agent/answers.py)
+    "NO_SALEABLE_RETURNS": {
+        "value": True, "status": "policy", "doc": POLICY, "clause": "§5.1", "page": 3,
+        "text": "No saleable returns. The only returns accepted are non-saleable returns under Section 5 (NE, expired, "
+                "BED), received only at the CFA that billed the stock."},
+    "TAKE_BACK_TO_ARJUN": {
+        "value": True, "status": "confirmed", "doc": D58, "clause": "Arjun Sethi, 20 Nov", "page": None,
+        "text": "Promising a stockist that stock will be taken back is not policy (§5.1). Arjun wants to know who is "
+                "doing it, so every such message goes to him."},
+    "MRP_RISE_PRINTED": {
+        "value": True, "status": "policy", "doc": POLICY, "clause": "§6.3", "page": 4,
+        "text": "Where a revision raises the MRP, stock already in the trade is sold at the MRP printed on the pack. "
+                "The company does not take back stock because of a price revision. Regulatory Affairs confirms each "
+                "year whether any relabelling is required."},
+    "SUB_STOCKIST_CLAIM_TO_FINANCE": {
+        "value": True, "status": "assumed", "doc": "Pilot design", "clause": "our default", "page": None,
+        "text": "The policy doesn't say whether stock a stockist sold on to a sub-stockist can be claimed on the "
+                "stockist's invoice. The tool checks the invoice, batch, window and quantity; Finance decides."},
+    "SCHEME_IMPACT_ESTIMATE": {
+        "value": True, "status": "assumed", "doc": "Pilot design", "clause": "our default, for Rohan Mehta's ask of 25 Aug",
+        "page": None,
+        "text": "Expiry impact of a scheme that repeats an earlier one: that quarter's scheme sales of each SKU x the "
+                "SKU's NE/expiry claim rate on scheme stock over 30 months. An estimate, and a low one: recent scheme "
+                "stock has not reached expiry yet."},
     "EXPIRY_TARGET": {
         "value": 0.01, "status": "confirmed", "doc": D58, "clause": "Rohan Mehta, 25 Nov", "page": None,
         "text": "Expiry returns back towards 1%: NE/expiry claims logged as a % of primary sales at PTS. Split it by "
@@ -193,6 +221,16 @@ RULES = {
 # Region of each C&F, for the weekly early warning (each RDM sees their own; Kavita sees all).
 REGIONS = {"CF-N01": "North", "CF-N02": "North", "CF-E01": "East", "CF-S01": "South", "CF-S02": "South",
            "CF-W01": "West"}
+
+# Each C&F agent and the names people use for it in messages (CE-BRF-2026-07 §3: agent, city, territory).
+CNF_NAMES = {
+    "CF-N01": ("Arvind Pharma Logistics", ["gurugram", "gurgaon", "arvind"]),
+    "CF-N02": ("Awadh Medisupply Agencies", ["lucknow", "awadh"]),
+    "CF-E01": ("Hooghly Carrying and Forwarding", ["kolkata", "hooghly"]),
+    "CF-W01": ("Konkan Healthcare Distribution", ["bhiwandi", "konkan"]),
+    "CF-S01": ("Coromandel Pharma Agencies", ["chennai", "coromandel"]),
+    "CF-S02": ("Deccan Medilinks", ["hyderabad", "deccan"]),
+}
 
 # Stockist states served over long road transit from Kolkata (Subhajit's interview; inbox 28 Aug and 9 Oct).
 # Used only for a note on late breakage claims; the window itself stays 7 days from the invoice (25 Nov).

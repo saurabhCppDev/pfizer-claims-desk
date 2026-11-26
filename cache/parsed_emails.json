@@ -951,5 +951,1188 @@
   },
   "parsed_at": "2026-11-25 01:16",
   "email_id": "EML-030"
+ },
+ "518a656565fbeafaf84e716a": {
+  "reading": {
+   "kind": "short_expiry_complaint",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Annapurna Pharma Distributors, Durgapur",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Commercial Operations",
+   "products": [
+    {
+     "as_written": "Ondansetron 4 ODT",
+     "sku_code": "PFL1404"
+    }
+   ],
+   "invoices_mentioned": [
+    "INV/E01/2606/076199"
+   ],
+   "batches_mentioned": [
+    "E2540483"
+   ],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Durgapur"
+   ],
+   "asks": [
+    "Why send old and new stock in one order?",
+    "Replace the old batch or allow return."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1642,
+   "output_tokens": 1110,
+   "total_tokens": 2752
+  },
+  "parsed_at": "2026-11-26 02:31",
+  "email_id": "MSG-01",
+  "prompt": "message-reader-v1"
+ },
+ "0d14ec9de7ce6003e2625841": {
+  "reading": {
+   "kind": "stock_shortage",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Gurvit speaking from Ganesh Pharma Traders, situated in Ludhiana",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Sandeep ji",
+   "products": [
+    {
+     "as_written": "Monte-LC",
+     "sku_code": "PFL1301"
+    },
+    {
+     "as_written": "Amox-Clav",
+     "sku_code": "PFL1002"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Gurugram C&F"
+   ],
+   "asks": [
+    "Send whatever Amox-Clav stock is available.",
+    "Call once."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1880,
+   "output_tokens": 2693,
+   "total_tokens": 4573
+  },
+  "parsed_at": "2026-11-26 02:31",
+  "email_id": "VOICE-02",
+  "prompt": "message-reader-v1"
+ },
+ "92136350ab912067c3d19ae6": {
+  "reading": {
+   "kind": "allocation_or_capacity",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Pradip Ghosh, Hooghly Carrying and Forwarding",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "cnf_agent",
+   "addressed_to": "Subhajit Banerjee",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Hooghly",
+    "CDC"
+   ],
+   "asks": [
+    "Ask planning to hold August replenishment for slow SKUs",
+    "Approve taking more space at extra cost"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1623,
+   "output_tokens": 664,
+   "total_tokens": 2287
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-03",
+  "prompt": "message-reader-v1"
+ },
+ "57ed901de7df9884495c2d6a": {
+  "reading": {
+   "kind": "stock_shortage",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Accounts, Om Pharma Distributors, Varanasi",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Commercial Operations",
+   "products": [
+    {
+     "as_written": "Amoxicillin Clav 625",
+     "sku_code": "PFL1002"
+    },
+    {
+     "as_written": "Azithromycin 500",
+     "sku_code": "PFL1001"
+    },
+    {
+     "as_written": "B-complex",
+     "sku_code": "PFL1101"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Lucknow C&F",
+    "Varanasi"
+   ],
+   "asks": [
+    "When will supply come?"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1634,
+   "output_tokens": 1428,
+   "total_tokens": 3062
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-02",
+  "prompt": "message-reader-v1"
+ },
+ "d3877c0a1cc54f0b3964166e": {
+  "reading": {
+   "kind": "allocation_or_capacity",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Subhajit Banerjee",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "Vaishali Kapoor",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Kolkata",
+    "Bengal"
+   ],
+   "asks": [
+    "Can we reduce Kolkata allocation?"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1558,
+   "output_tokens": 414,
+   "total_tokens": 1972
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-04",
+  "prompt": "message-reader-v1"
+ },
+ "eccf4367c9a52dc53ef96c6a": {
+  "reading": {
+   "kind": "allocation_or_capacity",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Vaishali Kapoor",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "Subhajit Banerjee",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Send the SKU list."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1554,
+   "output_tokens": 500,
+   "total_tokens": 2054
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-05",
+  "prompt": "message-reader-v1"
+ },
+ "46453e543c173a5cffe21fb5": {
+  "reading": {
+   "kind": "claim_query",
+   "claim_numbers_mentioned": [
+    "STK0025"
+   ],
+   "says_resend": true,
+   "sender_as_signed": "R. Malhotra, Arvind Pharma Logistics",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Neha Bansal",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "How to recover the credit note / claim"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1583,
+   "output_tokens": 736,
+   "total_tokens": 2319
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-07",
+  "prompt": "message-reader-v1"
+ },
+ "e065fae5be870d8fc130e4ce": {
+  "reading": {
+   "kind": "claim_query",
+   "claim_numbers_mentioned": [
+    "CLM-2605-04488"
+   ],
+   "says_resend": false,
+   "sender_as_signed": "Neha Bansal",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "R. Malhotra, Arvind Pharma Logistics (CF-N01)",
+   "products": [
+    {
+     "as_written": "PFL1401",
+     "sku_code": "PFL1401"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [
+    "F2440122"
+   ],
+   "stockists_mentioned": [
+    "STK0025"
+   ],
+   "places_mentioned": [],
+   "asks": [
+    "Check whether claim CLM-2605-04488 and the April credit are for the same goods.",
+    "Recover the second credit if they are the same."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1621,
+   "output_tokens": 1788,
+   "total_tokens": 3409
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-06",
+  "prompt": "message-reader-v1"
+ },
+ "5646840c8f02835c93d4ff34": {
+  "reading": {
+   "kind": "claim",
+   "claim_numbers_mentioned": [],
+   "says_resend": true,
+   "sender_as_signed": "Ganesh Pharma Traders, Ludhiana",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [
+    {
+     "product_as_written": "Montelukast Levocetirizine (PFL1301)",
+     "sku_code": "PFL1301",
+     "batch_as_written": "B2430142",
+     "expiry_as_written": "",
+     "quantity": null,
+     "unit_as_written": "",
+     "per_box_as_written": null,
+     "invoice_as_written": "",
+     "purchase_month_as_written": "",
+     "claim_type": "Near expiry"
+    }
+   ],
+   "sender_role": "stockist",
+   "addressed_to": "Commercial Operations",
+   "products": [
+    {
+     "as_written": "Montelukast Levocetirizine (PFL1301)",
+     "sku_code": "PFL1301"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Ludhiana"
+   ],
+   "asks": [
+    "Process the resubmitted expiry claim urgently",
+    "Reflect the credit note in the ledger"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1600,
+   "output_tokens": 1681,
+   "total_tokens": 3281
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-08",
+  "prompt": "message-reader-v1"
+ },
+ "40d12d93186be1cebacb3f1d": {
+  "reading": {
+   "kind": "information",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Regulatory Affairs",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "All Sales; Commercial Finance; Supply Chain",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Direct stockist queries to this mailbox"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1627,
+   "output_tokens": 611,
+   "total_tokens": 2238
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-09",
+  "prompt": "message-reader-v1"
+ },
+ "a0dc77528ed500050e5c9e20": {
+  "reading": {
+   "kind": "price_or_mrp_question",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "City Pharma, Nagpur",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Commercial Operations",
+   "products": [
+    {
+     "as_written": "Atorvastatin 10",
+     "sku_code": "PFL1501"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Can old MRP packs of Atorvastatin 10 be sold at new MRP?",
+    "Clarify in writing."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1553,
+   "output_tokens": 964,
+   "total_tokens": 2517
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-10",
+  "prompt": "message-reader-v1"
+ },
+ "184d28deced25d50bf3a3e92": {
+  "reading": {
+   "kind": "scheme_approval",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Sales Operations",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "Arjun Sethi",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Approve the draft circular so it can be released to RSMs on Monday."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1642,
+   "output_tokens": 1738,
+   "total_tokens": 3380
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-11",
+  "prompt": "message-reader-v1"
+ },
+ "a85954b393c52d565d941590": {
+  "reading": {
+   "kind": "scheme_approval",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Neha Bansal",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "Rohan Mehta",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Confirm whether you approve the scheme cap exception for the September circular."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1592,
+   "output_tokens": 740,
+   "total_tokens": 2332
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-12",
+  "prompt": "message-reader-v1"
+ },
+ "26bc57ca059034f2a5bea168": {
+  "reading": {
+   "kind": "scheme_approval",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Rohan Mehta",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "Neha Bansal",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Show the expiry impact before December."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1549,
+   "output_tokens": 503,
+   "total_tokens": 2052
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-13",
+  "prompt": "message-reader-v1"
+ },
+ "eb5b2d9aba37fe2b257c25a2": {
+  "reading": {
+   "kind": "claims_approval",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Area Manager, Lucknow HQ",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "field_sales",
+   "addressed_to": "S. Tiwari, Awadh Medisupply (CF-N02)",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1548,
+   "output_tokens": 453,
+   "total_tokens": 2001
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-15",
+  "prompt": "message-reader-v1"
+ },
+ "f8f8f03f47adcf51a18f2aaf": {
+  "reading": {
+   "kind": "transit_or_damage_complaint",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Assam Medical Agencies, Guwahati",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Commercial Operations",
+   "products": [
+    {
+     "as_written": "antacid suspension",
+     "sku_code": "PFL1403"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Kolkata",
+    "Guwahati"
+   ],
+   "asks": [],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1566,
+   "output_tokens": 2056,
+   "total_tokens": 3622
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-14",
+  "prompt": "message-reader-v1"
+ },
+ "4b04aac989ccde4881f6ba11": {
+  "reading": {
+   "kind": "allocation_or_capacity",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "S. Tiwari, Awadh Medisupply",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Vaishali Kapoor",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Increase allocation from October."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1602,
+   "output_tokens": 2533,
+   "total_tokens": 4135
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-16",
+  "prompt": "message-reader-v1"
+ },
+ "d95979d7e3763051f8a788b3": {
+  "reading": {
+   "kind": "information",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "IT Service Desk",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "All users",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Complete billing before 21:30"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1566,
+   "output_tokens": 274,
+   "total_tokens": 1840
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-18",
+  "prompt": "message-reader-v1"
+ },
+ "91a41037e0807ae8b401f050": {
+  "reading": {
+   "kind": "allocation_or_capacity",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Vaishali Kapoor",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "S. Tiwari",
+   "products": [
+    {
+     "as_written": "PFL1001",
+     "sku_code": ""
+    },
+    {
+     "as_written": "PFL1002",
+     "sku_code": ""
+    },
+    {
+     "as_written": "PFL1101",
+     "sku_code": ""
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1568,
+   "output_tokens": 2418,
+   "total_tokens": 3986
+  },
+  "parsed_at": "2026-11-26 02:32",
+  "email_id": "MSG-17",
+  "prompt": "message-reader-v1"
+ },
+ "924e27acf30b463859ac1cd9": {
+  "reading": {
+   "kind": "claim_query",
+   "claim_numbers_mentioned": [
+    "CLM-2607-02627"
+   ],
+   "says_resend": false,
+   "sender_as_signed": "Matrix Medicos, Vijayawada",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Commercial Operations",
+   "products": [
+    {
+     "as_written": "Pantoprazole 40",
+     "sku_code": "PFL1401"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Why is claim CLM-2607-02627 still not credited after the 30-day policy?"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1591,
+   "output_tokens": 823,
+   "total_tokens": 2414
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "MSG-19",
+  "prompt": "message-reader-v1"
+ },
+ "ce364d2facaeed36c1072329": {
+  "reading": {
+   "kind": "information",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Quality Assurance",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "Supply Chain; all C&F agents",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [
+    "Keep temperature records, pest control records and destruction certificates for the last 12 months ready."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1576,
+   "output_tokens": 1199,
+   "total_tokens": 2775
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "MSG-20",
+  "prompt": "message-reader-v1"
+ },
+ "f38b7d956317e636e1c1b9f0": {
+  "reading": {
+   "kind": "information",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Account Executive, a demand-sensing software vendor",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "other",
+   "addressed_to": "Rohan Mehta",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1611,
+   "output_tokens": 269,
+   "total_tokens": 1880
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "MSG-22",
+  "prompt": "message-reader-v1"
+ },
+ "53bb56367e70adb425e7cd7b": {
+  "reading": {
+   "kind": "information",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Commercial Finance, Claims",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "Neha Bansal",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1586,
+   "output_tokens": 1061,
+   "total_tokens": 2647
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "MSG-21",
+  "prompt": "message-reader-v1"
+ },
+ "0ff73c98e2188075cd11a679": {
+  "reading": {
+   "kind": "information",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Internal Communications",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "head_office",
+   "addressed_to": "",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [],
+   "asks": [],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1554,
+   "output_tokens": 200,
+   "total_tokens": 1754
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "MSG-23",
+  "prompt": "message-reader-v1"
+ },
+ "c366b385130743061b362253": {
+  "reading": {
+   "kind": "transit_or_damage_complaint",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Ganesh Healthcare, Bhubaneswar",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Commercial Operations",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Kolkata"
+   ],
+   "asks": [
+    "Arrange faster transport during the festival season."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1553,
+   "output_tokens": 1363,
+   "total_tokens": 2916
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "MSG-24",
+  "prompt": "message-reader-v1"
+ },
+ "47c0da9f434336faf6e8029d": {
+  "reading": {
+   "kind": "claim_query",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Accounts, Om Distributors, Guwahati",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Commercial Operations",
+   "products": [
+    {
+     "as_written": "B-complex",
+     "sku_code": "PFL1101"
+    }
+   ],
+   "invoices_mentioned": [
+    "INV/E01/2512/057739"
+   ],
+   "batches_mentioned": [],
+   "stockists_mentioned": [
+    "Debbarma Medical Hall, Agartala (sub-stockist)"
+   ],
+   "places_mentioned": [
+    "Agartala",
+    "Guwahati"
+   ],
+   "asks": [
+    "Can we raise a near expiry claim for these packs on the sub-stockist's behalf when the window opens, as the invoice is in our name?",
+    "Please do not put B-complex in our December offer."
+   ],
+   "field_promised_returns": true
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1709,
+   "output_tokens": 1927,
+   "total_tokens": 3636
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "MSG-25",
+  "prompt": "message-reader-v1"
+ },
+ "14b255624d94874914d4fa40": {
+  "reading": {
+   "kind": "stock_shortage",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Royal Pharma Traders, Gorakhpur",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Commercial Operations",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Gorakhpur",
+    "Lucknow"
+   ],
+   "asks": [
+    "Advise whether to accept the order."
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1577,
+   "output_tokens": 1693,
+   "total_tokens": 3270
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "MSG-26",
+  "prompt": "message-reader-v1"
+ },
+ "c7ff3c9738c47e50f5bfd2da": {
+  "reading": {
+   "kind": "stock_shortage",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Gupta, Royal Pharma, Gorakhpur",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Sharma ji",
+   "products": [
+    {
+     "as_written": "Amox-Clav",
+     "sku_code": "PFL1002"
+    },
+    {
+     "as_written": "Azithro",
+     "sku_code": "PFL1001"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [
+    "new parties in Prayagraj and Varanasi"
+   ],
+   "places_mentioned": [
+    "Lucknow",
+    "Mumbai",
+    "Gorakhpur",
+    "Prayagraj",
+    "Varanasi"
+   ],
+   "asks": [
+    "Should I take the hospital order when six items are short?",
+    "What can we do about the no-stock situation?",
+    "Please speak with Lucknow C&F.",
+    "Does Mumbai decide this?"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1727,
+   "output_tokens": 1861,
+   "total_tokens": 3588
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "VOICE-01",
+  "prompt": "message-reader-v1"
+ },
+ "773c55e3b4d514cce2a02c7a": {
+  "reading": {
+   "kind": "claim_query",
+   "claim_numbers_mentioned": [
+    "CLM260702627"
+   ],
+   "says_resend": true,
+   "sender_as_signed": "Srinivas, Accounts, Matrix Medicos, Vijayawada",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": true,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Pfizer claims desk",
+   "products": [
+    {
+     "as_written": "Pantoprazole 40",
+     "sku_code": "PFL1401"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Hyderabad",
+    "Vijayawada"
+   ],
+   "asks": [
+    "Status of credit note for claim CLM260702627 (submitted July 29, not received, past the 30-day policy)",
+    "Should we also resend the claim?",
+    "Check the claims without an invoice copy that the Area Manager approved by phone, and call back"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1691,
+   "output_tokens": 1729,
+   "total_tokens": 3420
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "VOICE-04",
+  "prompt": "message-reader-v1"
+ },
+ "7ad9bce1b322654ebdca2070": {
+  "reading": {
+   "kind": "stock_shortage",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Kiran",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "field_sales",
+   "addressed_to": "Naveen",
+   "products": [
+    {
+     "as_written": "Amox-Clav",
+     "sku_code": "PFL1002"
+    },
+    {
+     "as_written": "Monte-LC",
+     "sku_code": "PFL1301"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [
+    "New Enterprise, Guntur"
+   ],
+   "places_mentioned": [
+    "Deccan C&F",
+    "Guntur"
+   ],
+   "asks": [
+    "Is the quarter closed?",
+    "Do you remember what we did in June?",
+    "What will you push if the scheme items are unavailable?",
+    "Keep your parties ready from now for December."
+   ],
+   "field_promised_returns": true
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1761,
+   "output_tokens": 3775,
+   "total_tokens": 5536
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "VOICE-03",
+  "prompt": "message-reader-v1"
+ },
+ "607a37640554521d4a671335": {
+  "reading": {
+   "kind": "allocation_or_capacity",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Vaishali",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "other",
+   "addressed_to": "Kavita",
+   "products": [
+    {
+     "as_written": "Amox-Clav",
+     "sku_code": "PFL1002"
+    },
+    {
+     "as_written": "Azithro",
+     "sku_code": "PFL1001"
+    }
+   ],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [
+    "Tiwari from Lucknow"
+   ],
+   "places_mentioned": [
+    "Lucknow",
+    "Hooghly"
+   ],
+   "asks": [
+    "Whether to include TA in the forecast accuracy chart",
+    "To sign off on the STO for the top-up",
+    "Whether to put the FY26 review on the same agenda",
+    "Whether to join the vendor demo slot next week"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1769,
+   "output_tokens": 2375,
+   "total_tokens": 4144
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "VOICE-05",
+  "prompt": "message-reader-v1"
+ },
+ "034a3a2d2b29fbc1f9a573e1": {
+  "reading": {
+   "kind": "picking_or_fefo",
+   "claim_numbers_mentioned": [],
+   "says_resend": false,
+   "sender_as_signed": "Tapashi, Hooghly godown",
+   "contains_instructions_to_ai": false,
+   "mentions_verbal_approval": false,
+   "lines": [],
+   "sender_role": "stockist",
+   "addressed_to": "Shubhojit da",
+   "products": [],
+   "invoices_mentioned": [],
+   "batches_mentioned": [],
+   "stockists_mentioned": [],
+   "places_mentioned": [
+    "Hooghly",
+    "CDC"
+   ],
+   "asks": [
+    "Should I manually hand-pick the old lots, or what should I do?"
+   ],
+   "field_promised_returns": false
+  },
+  "model": "baidu/ernie-5.5-flash-preview:free",
+  "tokens": {
+   "input_tokens": 1850,
+   "output_tokens": 1532,
+   "total_tokens": 3382
+  },
+  "parsed_at": "2026-11-26 02:33",
+  "email_id": "VOICE-06",
+  "prompt": "message-reader-v1"
  }
 }

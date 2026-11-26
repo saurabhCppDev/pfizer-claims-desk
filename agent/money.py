@@ -106,6 +106,11 @@ def pools(network: dict) -> dict:
          "kind": "stock at risk", "period": f"on {sm['as_of']}", "owner": "Kavita Rao, the RDMs", "view": "#stock",
          "method": "batches with RSL below 60% (cannot be billed without the stockist agreeing), at PTS",
          "cite": [C.cite("MIN_RSL_AT_DISPATCH")]},
+        {"pool": "Dispatched below 60% shelf life (exposure, not a loss)", "value": sm["totals"]["shipped_below_60"],
+         "kind": "exposure", "period": "12 months to " + sm["as_of"], "owner": "Kavita Rao, the RDMs", "view": "#stock",
+         "method": "invoice lines whose batch had under 60% of its shelf life left on the invoice date, (invoiced + free) "
+                   "x PTS; flagged, not blocked",
+         "cite": [C.cite("MIN_RSL_AT_DISPATCH"), C.cite("FLAG_SHORT_DISPATCH")]},
         {"pool": "Return-to-CDC candidates", "value": sm["return_value"], "kind": "stock to move",
          "period": f"on {sm['as_of']}", "owner": "Kavita Rao (approves), the RDM (asks)", "view": "#returns",
          "method": "above 2 months, keeps 60% RSL after 14 days in transit, unmet orders at another C&F, >= ₹5 lakh per SKU",

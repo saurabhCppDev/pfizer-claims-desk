@@ -48,3 +48,12 @@ def test_unknown_lookups_return_nothing_rather_than_a_guess():
     assert D.get_claim("CLM-0000-00000") is None
     assert D.get_batch("ZZ999") is None
     assert D.invoice_lines("INV/X00/0000/000000").empty
+
+
+def test_claim_age_counts_to_the_credit_note_or_the_register_date():
+    """§5.6: a credit note within 30 days. Matrix Medicos chased CLM-2607-02627 (claimed 29 Jul) on 10 Sep and 7 Oct."""
+    assert D.register_date().strftime("%d-%m-%Y") == "30-09-2026"
+    age = D.claim_age(D.get_claim("CLM260702627"))                 # hyphens dropped, as said on the call
+    assert age == {"days": 63, "until": "the register date (30-09-2026)", "limit": 30, "over": True, "pending": True}
+    rows = {r["claim_no"]: r for r in D.list_claims(status="Pending", limit=500)}
+    assert rows["CLM-2607-02627"]["days_open"] == 63 and sum(r["days_open"] > 30 for r in rows.values()) == 129

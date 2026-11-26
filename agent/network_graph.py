@@ -65,6 +65,42 @@ def dispatches() -> pd.DataFrame:
     return d
 
 
+@lru_cache(maxsize=1)
+def shipped_short() -> pd.DataFrame:
+    """Every dispatch line billed below 60% shelf life, or under 60 days to expiry, on its invoice date (§7.1).
+    The same test as stock_rules.dispatch_check, done on all lines at once; tests/test_network.py holds them equal."""
+    d = dispatches()
+    d = d[d.exp.notna() & d.mfg.notna()].copy()
+    d["days_to_expiry"] = (d.exp - d.date).dt.days
+    d["rsl"] = d.days_to_expiry / (d.exp - d.mfg).dt.days
+    d["status"] = np.where(d.days_to_expiry < C.value("BLOCK_DAYS_TO_EXPIRY"), S.BLOCKED,
+                           np.where(d.rsl < C.value("MIN_RSL_AT_DISPATCH"), S.BELOW_60, S.OK))
+    return d[d.status != S.OK].sort_values(["date", "invoice_no"], ascending=False)
+
+
+def invoice_shelf_life(invoice_no: str) -> list[dict]:
+    """Each batch line of one invoice with its shelf life on the invoice date: the answer to 'you sent me short
+    expiry stock'."""
+    out = []
+    for _, r in D.invoice_lines(D.norm_invoice(pd.Series([invoice_no])).iloc[0]).iterrows():
+        b = D.get_batch(r.batch_no) if r.batch_no else None
+        if not b:
+            continue
+        chk = S.dispatch_check(r.date.date(), b["mfg"].date(), b["exp"].date())
+        out.append({"invoice_no": r.invoice_no, "invoice_date": _d(r.date), "stockist_code": r.stockist_code,
+                    "cnf_code": r.cnf_code, "sku_code": r.sku_code, "batch_no": r.batch_no, "packs": float(r.supplied),
+                    "value": float(r.supplied * r.pts_inr), "expiry": _d(b["exp"]), **chk,
+                    "evidence": [{"file": "primary_sales.csv", "row": int(r._row)}, {"file": "batch_master.csv", "row": int(b["_row"])}]})
+    return out
+
+
+def short_dispatch_rows(d: pd.DataFrame) -> list[dict]:
+    return [{"date": _d(r["date"]), "invoice_no": r["invoice_no"], "stockist_code": r["stockist_code"],
+             "cnf_code": r["cnf_code"], "sku_code": r["sku_code"], "batch_no": r["batch_no"], "packs": float(r["supplied"]),
+             "value": float(r["value"]), "rsl": round(float(r["rsl"]), 4), "days_to_expiry": int(r["days_to_expiry"]),
+             "status": r["status"], "row": int(r["_row"])} for r in d.to_dict("records")]
+
+
 def snapshot_dates() -> list[str]:
     return [pd.Timestamp(x).strftime("%Y-%m-%d") for x in sorted(D.snapshot().date.unique())]
 
@@ -164,12 +200,19 @@ def cnf_review(task: dict) -> dict:
     latest_month = (day + pd.Timedelta(days=1) - pd.DateOffset(months=1)).to_period("M")   # the month ending on as_of
     breaches = mine[(mine.month == str(day.to_period("M"))) & (mine.out_of_order > 0)] if not mine.empty else mine
     tot = lambda band: sum(b["value"] for b in batches if b["band"] == band)
+    start = day - pd.DateOffset(months=12)                    # the 12 months to the snapshot: last 4 quarters on 30 Sep
+    sh = shipped_short()
+    sh = sh[(sh.cnf_code == cnf) & (sh.date > start) & (sh.date <= day)]
     return {"reviews": [{
         "cnf_code": cnf, "city": held.cnf_city.iloc[0] if not held.empty else None, "region": C.REGIONS.get(cnf),
         "as_of": _d(day),
         "totals": {"stock": sum(b["value"] for b in batches), "blocked": tot(S.BLOCKED), "below_60": tot(S.BELOW_60),
                    "early_warning": tot(S.WARNING), "excess_value": sum(s["excess_value"] for s in sku_rows),
-                   "batches": len(batches), "skus": len(sku_rows)},
+                   "shipped_below_60": float(sh.value.sum()), "batches": len(batches), "skus": len(sku_rows)},
+        "short_dispatch": {"from": _d(start + pd.Timedelta(days=1)), "to": _d(day), "lines": len(sh),
+                           "value": float(sh.value.sum()), "stockists": int(sh.stockist_code.nunique()),
+                           "rows": short_dispatch_rows(sh),
+                           "cite": [C.cite("MIN_RSL_AT_DISPATCH"), C.cite("FLAG_SHORT_DISPATCH")]},
         "skus": sku_rows,
         "warning": [b for b in batches if b["band"] != S.OK],
         "fefo": {"history": hist.to_dict("records"),
@@ -325,7 +368,8 @@ def summary(state: NetworkState) -> dict:
                             "unmet_elsewhere": elsewhere, **chk,
                             "short_at": sorted({c for c, sku in unmet.index if sku == k["sku_code"] and c != r["cnf_code"]
                                                 and unmet[(c, sku)] > 0})})
-    t = {k: sum(r["totals"][k] for r in revs) for k in ("stock", "blocked", "below_60", "early_warning", "excess_value")}
+    t = {k: sum(r["totals"][k] for r in revs) for k in ("stock", "blocked", "below_60", "early_warning", "excess_value",
+                                                         "shipped_below_60")}
     return {"summary": {"as_of": _d(as_of), "totals": t,
                         "returns": sorted(returns, key=lambda x: -x["value"]),
                         "return_value": sum(x["value"] for x in returns if x["status"] == "return"),

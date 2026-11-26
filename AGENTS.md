@@ -24,6 +24,13 @@ START -> read (model: structured output, cached, retried once) -> verify (code) 
       no details / status question / anything else  -> no_details | status | other -> reply -> END
 Inbox mode: Send every email in claim_emails.csv through the email graph in parallel, then total.
 ```
+Message graph (`agent/message_graph.py`): the real messages in `messages/real_messages.json` (the mailbox export and
+the voice-note transcripts). Its own form (`MessageReading`) and prompt version (`message-reader-v1`), so the claim
+emails' cached readings stay valid.
+```
+START -> read (model, cached) -> verify (code: identifiers in the text and the data, sender, thread, flags)
+      -> route by kind: claim lines (check_line, as for emails) | one of 12 answers in agent/answers.py -> reply -> END
+```
 Review graph (`agent/review.py`): a named person decides anything the rules don't pass straight through.
 ```
 START -> triage --(Approve, every check passed)--> record -> END
@@ -50,6 +57,8 @@ REVIEW_DB moves it). On Vercel the disk is temporary, so deploy needs a hosted P
 - `agent/prompts.py` every prompt. Bump PROMPT_VERSION when a prompt changes (it is part of the cache key).
 - `cache/parsed_emails.json` the model's reading of each email, keyed by model + prompt version + text.
 - `config.py` every policy number with its document, clause, page and status (policy / confirmed / assumed).
+- `agent/answers.py` what each kind of message gets back: plain code on the desks' own functions. `agent/stockist.py`
+  one stockist on one page.
 - Model: MODEL in .env (now a free OpenRouter model; the account has no credit). STRUCTURED_METHOD=json_schema.
 
 ## Rules
@@ -86,6 +95,6 @@ safe miss / wrong) and writes results.md; `tests/test_check_set.py` fails the bu
 Run both after every change.
 
 ## Current task
-Four desks on one system: Claims, Stock (Kavita, the RDMs, Hooghly), Schemes (Arjun, the CFO) and Money
+Four desks and the real-messages inbox on one system: Claims, Stock (Kavita, the RDMs, Hooghly), Schemes (Arjun, the CFO) and Money
 (the CFO). Client answers of 25 Nov applied. Next: research the laws the documents cite, then the discovery
 note, architecture note and deck. Deployed at https://pfizer-claims-desk.vercel.app (Neon Postgres for reviews).

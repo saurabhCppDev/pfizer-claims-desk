@@ -57,10 +57,32 @@ class EmailReading(BaseModel):
     lines: list[ClaimLine] = Field(default_factory=list)
 
 
+class Product(BaseModel):
+    as_written: str = Field(description="Product name exactly as written or said")
+    sku_code: str | None = Field(None, description="sku_code from the product list if exactly one product fits, else null")
+
+
+class MessageReading(EmailReading):
+    """The wider form for the second inbox: the Commercial Operations mailbox and voice notes. Every message gets a
+    kind; identifiers are copied as written, and code checks each one against the text and the data."""
+    kind: Literal["claim", "claim_query", "claims_approval", "short_expiry_complaint", "stock_shortage",
+                  "allocation_or_capacity", "picking_or_fefo", "scheme_approval", "scheme_question",
+                  "price_or_mrp_question", "transit_or_damage_complaint", "information", "other"]
+    sender_role: Literal["stockist", "cnf_agent", "field_sales", "head_office", "other"] = "other"
+    addressed_to: str | None = None
+    products: list[Product] = Field(default_factory=list)
+    invoices_mentioned: list[str] = Field(default_factory=list)
+    batches_mentioned: list[str] = Field(default_factory=list)
+    stockists_mentioned: list[str] = Field(default_factory=list)
+    places_mentioned: list[str] = Field(default_factory=list)
+    asks: list[str] = Field(default_factory=list)
+    field_promised_returns: bool = False
+
+
 # ---------- model call with a cache, so the same email is never paid for twice
-def _cache_key(model: str, text: str) -> str:
+def _cache_key(model: str, text: str, version: str | None = None) -> str:
     text = text.replace("\r\n", "\n")              # same email, same key, whatever the line endings
-    return hashlib.sha256(f"{P.PROMPT_VERSION}|{model}|{text}".encode()).hexdigest()[:24]
+    return hashlib.sha256(f"{version or P.PROMPT_VERSION}|{model}|{text}".encode()).hexdigest()[:24]
 
 
 def _load_cache() -> dict:
@@ -93,38 +115,49 @@ def sku_list() -> str:
 
 def read_email(email: dict, llm=None) -> tuple[dict, dict]:
     """Returns (reading, meta). meta says whether the model was called, tokens used and seconds taken."""
-    from agent.llm import DEFAULT_MODEL, get_llm
     text = P.email_message(email.get("subject", ""), email.get("from_name", ""), email.get("received_date", ""),
                            email.get("body", ""))
-    key = _cache_key(DEFAULT_MODEL, text)
+    return _read(text, P.EMAIL_READER, EmailReading, P.PROMPT_VERSION, email.get("email_id"), llm)
+
+
+def read_message(message: dict, llm=None) -> tuple[dict, dict]:
+    """A message from the Commercial Operations mailbox or a voice-note transcript, on the wider form."""
+    return _read(P.message_text(message), P.MESSAGE_READER, MessageReading, P.MESSAGE_PROMPT_VERSION,
+                 message.get("message_id"), llm, max_tokens=8000)      # a reasoning model can spend 4000 thinking
+
+
+def _read(text: str, prompt: str, form, version: str, ref, llm=None, max_tokens: int = 4000) -> tuple[dict, dict]:
+    """One model call on one text, through the cache. The cache key holds the prompt version, the model and the text."""
+    from agent.llm import DEFAULT_MODEL, get_llm
+    key = _cache_key(DEFAULT_MODEL, text, version)
     hit = _load_cache().get(key)
     if hit:
-        obs.log("model_cache_hit", email_id=email.get("email_id"), model=hit["model"], prompt=P.PROMPT_VERSION)
+        obs.log("model_cache_hit", email_id=ref, model=hit["model"], prompt=version)
         return hit["reading"], {"model_calls": 0, "cached": True, "model": hit["model"], "tokens": hit.get("tokens"),
-                                "parsed_at": hit.get("parsed_at")}
-    calls = usage.take_model_call(reason=str(email.get("email_id")))
+                                "parsed_at": hit.get("parsed_at"), "prompt": version}
+    calls = usage.take_model_call(reason=str(ref))
     t0 = time.time()
-    model = (llm or get_llm(max_tokens=4000, timeout=90)).with_structured_output(EmailReading, include_raw=True, method=METHOD)
+    model = (llm or get_llm(max_tokens=max_tokens, timeout=120)).with_structured_output(form, include_raw=True, method=METHOD)
     try:
-        out = model.invoke([SystemMessage(P.EMAIL_READER.format(sku_list=sku_list())), HumanMessage(text)])
+        out = model.invoke([SystemMessage(prompt.format(sku_list=sku_list())), HumanMessage(text)])
     except Exception as err:
-        obs.log("model_call_failed", level="warning", email_id=email.get("email_id"), model=DEFAULT_MODEL,
+        obs.log("model_call_failed", level="warning", email_id=ref, model=DEFAULT_MODEL,
                 error_type=type(err).__name__, error=str(err)[:300], seconds=round(time.time() - t0, 2))
         raise
     if out.get("parsed") is None:
-        obs.log("model_answer_unusable", level="warning", email_id=email.get("email_id"), model=DEFAULT_MODEL,
+        obs.log("model_answer_unusable", level="warning", email_id=ref, model=DEFAULT_MODEL,
                 error=str(out.get("parsing_error"))[:300], seconds=round(time.time() - t0, 2))
         raise ValueError(f"The model's answer did not fit the form: {out.get('parsing_error')}")
     reading = out["parsed"].model_dump()
     usage_meta = getattr(out.get("raw"), "usage_metadata", None) or {}
     tokens = {k: usage_meta.get(k) for k in ("input_tokens", "output_tokens", "total_tokens")}
     cost = ((getattr(out.get("raw"), "response_metadata", None) or {}).get("token_usage") or {}).get("cost")
-    meta = {"model_calls": 1, "cached": False, "model": DEFAULT_MODEL, "tokens": tokens,
+    meta = {"model_calls": 1, "cached": False, "model": DEFAULT_MODEL, "tokens": tokens, "prompt": version,
             "seconds": round(time.time() - t0, 2), "parsed_at": time.strftime("%Y-%m-%d %H:%M"), "cost_usd": cost}
-    obs.log("model_call", email_id=email.get("email_id"), model=DEFAULT_MODEL, prompt=P.PROMPT_VERSION, method=METHOD,
+    obs.log("model_call", email_id=ref, model=DEFAULT_MODEL, prompt=version, method=METHOD,
             seconds=meta["seconds"], cost_usd=cost, calls_today=calls, **tokens)
     _save_cache(key, {"reading": reading, "model": DEFAULT_MODEL, "tokens": tokens, "parsed_at": meta["parsed_at"],
-                      "email_id": email.get("email_id")})
+                      "email_id": ref, "prompt": version})
     return reading, meta
 
 

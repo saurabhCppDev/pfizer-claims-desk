@@ -32,7 +32,8 @@ def test_saved_results_cover_what_the_first_screens_ask_for():
     from agent import money
     from agent import network_graph as N
     res = _blob()["results"]
-    assert set(res) == {"claim_verdicts", "inbox", "network", "months"}
+    assert set(res) == {"claim_verdicts", "inbox", "network", "months", "messages"}
+    assert len(res["messages"]) == 32
     assert len(res["inbox"]) == 30 and N.snapshot_dates()[-1] in res["network"]
     assert list(res["months"]) == money.L4_MONTHS
 

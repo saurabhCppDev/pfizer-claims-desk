@@ -73,3 +73,11 @@ def test_stockist_cover_estimate_at_two_and_a_half_months():
     assert S.stockist_cover(450, 100)["status"] == S.OK
     assert S.stockist_cover(451, 100)["status"] == "warn" and S.stockist_cover(451, 100)["estimate"]
     assert S.stockist_cover(100, 0)["status"] == "no_history"
+
+
+def test_dispatch_below_60_percent_or_60_days_is_flagged_on_the_invoice_date():
+    assert S.dispatch_check(on(0.60), MFG, EXP)["status"] == S.OK                         # exactly 60%: fine
+    assert S.dispatch_check(on(0.60) + timedelta(days=1), MFG, EXP)["status"] == S.BELOW_60
+    assert "FLAG_SHORT_DISPATCH" in S.dispatch_check(on(0.30), MFG, EXP)["cite"]          # flag every one (Kavita, 20 Nov)
+    assert S.dispatch_check(EXP - timedelta(days=60), MFG, EXP)["status"] == S.BELOW_60   # 60 days left: not blocked yet
+    assert S.dispatch_check(EXP - timedelta(days=59), MFG, EXP)["status"] == S.BLOCKED    # under 60 days: never dispatch

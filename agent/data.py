@@ -3,6 +3,7 @@
 Every row keeps `_row`: its line number in the original CSV (header = line 1), so every number on
 screen can point back to the file and row it came from. Nothing here writes to data/.
 """
+import re
 import threading
 from functools import lru_cache, wraps
 from pathlib import Path
@@ -246,8 +247,16 @@ def _claim_rows() -> dict:
     return dict(zip(c.claim_no[::-1], c.index[::-1]))
 
 
+def norm_claim_no(claim_no) -> str:
+    """'CLM260702627' or 'clm 2607 02627' -> 'CLM-2607-02627': callers and transcripts drop the hyphens."""
+    s = str(claim_no).strip().upper()
+    m = re.fullmatch(r"CLM[\s-]*(\d{4})[\s-]*(\d{5})", s)
+    return f"CLM-{m.group(1)}-{m.group(2)}" if m else s
+
+
 def get_claim(claim_no: str) -> dict | None:
-    label = _claim_rows().get(str(claim_no).strip().upper())
+    rows = _claim_rows()
+    label = rows.get(str(claim_no).strip().upper(), rows.get(norm_claim_no(claim_no)))
     return None if label is None else claims().loc[label].to_dict()
 
 
@@ -282,13 +291,36 @@ def stockist_state(stockist_code: str) -> str | None:
     return s.loc[stockist_code, "state"] if stockist_code in s.index else None
 
 
+def register_date() -> pd.Timestamp:
+    """The date of the extract: the latest claim date in the register (30 Sep 2026). Pending claims age to it."""
+    return claims().cd.max()
+
+
+def claim_age(c: dict) -> dict | None:
+    """Days from the claim date to its credit note, or, while it is pending, to the register date. §5.6 allows 30."""
+    import config as C
+    limit = C.value("CN_DAYS_FROM_CLAIM")
+    cd, cn, status = c.get("cd"), c.get("cn_date"), str(c.get("status") or "")
+    if cd is None or pd.isna(cd):
+        return None
+    if status == "Pending":
+        days, until = (register_date() - cd).days, f"the register date ({register_date():%d-%m-%Y})"
+    elif cn is not None and not pd.isna(cn):
+        days, until = (cn - cd).days, "the credit note"
+    else:
+        return None
+    return {"days": int(days), "until": until, "limit": limit, "over": bool(days > limit), "pending": status == "Pending"}
+
+
 def list_claims(status: str | None = None, limit: int = 200) -> list[dict]:
     c = claims()
     if status:
         c = c[c.status.str.lower() == status.lower()]
     out = c.sort_values("cd", ascending=False).head(limit).copy()
     out["claim_date"] = out.cd.dt.strftime("%d-%m-%Y")
-    cols = ["claim_no", "claim_date", "stockist_code", "sku_code", "batch_no", "qty", "claim_value", "claim_type", "status"]
+    out["days_open"] = np.where(out.status == "Pending", (register_date() - out.cd).dt.days, np.nan)
+    cols = ["claim_no", "claim_date", "stockist_code", "sku_code", "batch_no", "qty", "claim_value", "claim_type", "status",
+            "days_open"]
     out = out[cols]
     return out.replace({np.nan: None}).to_dict("records")
 
@@ -330,6 +362,29 @@ def stockists_named_in(text: str) -> list[dict]:
     named = s[s.stockist_name.str.lower().apply(lambda n: n in t)]
     with_city = named[named.city.str.lower().apply(lambda c: bool(c) and c in t)]
     return (with_city if not with_city.empty else named)[["stockist_code", "stockist_name", "city", "_row"]].to_dict("records")
+
+
+def stockists_like(text: str) -> list[dict]:
+    """Stockists named the way people say them: 'Royal Pharma, Gorakhpur' for Royal Pharma Traders, 'New Enterprise in
+    Guntur' for New Enterprises. The city must appear and so must the first two words of the name (a plural 's'
+    ignored). Falls back to the full name anywhere in the text. Candidates only: a person confirms who it is."""
+    t = text.lower()
+    words = {w.rstrip("s") for w in re.findall(r"[a-z]+", t)}
+    s = stockists().reset_index()
+
+    def hit(r) -> bool:
+        city = r.city.lower() if isinstance(r.city, str) else ""
+        name = [w.rstrip("s") for w in re.findall(r"[a-z]+", str(r.stockist_name).lower())][:2]
+        return bool(city) and bool(re.search(rf"\b{re.escape(city)}\b", t)) and all(w in words for w in name)
+
+    found = s[s.apply(hit, axis=1)]
+    if found.empty:
+        named = stockists_named_in(text)
+        # two stockists share a name (Ganesh Pharma Traders: Punjab, and Coimbatore): a recorded city that the text
+        # doesn't mention rules a namesake out; a blank city doesn't
+        keep = [c for c in named if not c["city"] or str(c["city"]).lower() in t]
+        return keep if keep else named
+    return found[["stockist_code", "stockist_name", "city", "_row"]].to_dict("records")
 
 
 def near_batches(batch_no: str, sku_code: str | None = None) -> list[str]:

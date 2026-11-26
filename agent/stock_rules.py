@@ -29,6 +29,19 @@ def shelf_band(as_of: date, mfg: date, exp: date) -> dict:
     return {"band": band, "rsl": round(r, 4), "days_to_expiry": days, "cite": cites}
 
 
+def dispatch_check(invoice_date: date, mfg: date, exp: date) -> dict:
+    """§7.1 on the invoice date: under 60 days to expiry (a C&F must never dispatch it), below 60% RSL (the stockist
+    may refuse it; Kavita 20 Nov: flag every one, don't block), or fine."""
+    r, days = rsl(invoice_date, mfg, exp), (exp - invoice_date).days
+    if days < C.value("BLOCK_DAYS_TO_EXPIRY"):
+        status, cites = BLOCKED, ["BLOCK_DAYS_TO_EXPIRY", "FLAG_SHORT_DISPATCH"]
+    elif r < C.value("MIN_RSL_AT_DISPATCH"):
+        status, cites = BELOW_60, ["MIN_RSL_AT_DISPATCH", "FLAG_SHORT_DISPATCH"]
+    else:
+        status, cites = OK, ["MIN_RSL_AT_DISPATCH"]
+    return {"status": status, "rsl": round(r, 4), "days_to_expiry": days, "cite": cites}
+
+
 def cover(qty: float, normal_month: float) -> dict:
     """Months of stock against normal (non-scheme) monthly dispatch, and the packs above the 2-month target."""
     target = C.value("CNF_TARGET_MONTHS")

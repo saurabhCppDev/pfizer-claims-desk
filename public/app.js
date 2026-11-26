@@ -34,8 +34,8 @@ const DECISIONS = [["approve", "Approve", "a", "approve"], ["reject", "Reject", 
 const outcome = (o) => OUTCOMES[o] || { c: "neutral-c", i: "alert", short: o || "?", rank: 9 };
 const badge = (o, short = true) => { const x = outcome(o); return `<span class="badge ${x.c}">${icon(x.i)}${esc(short ? x.short : o)}</span>`; };
 
-const state = { desk: DESKS[store.get("desk")] ? store.get("desk") : "claims", view: "pending", filter: "all", region: "all",
-                sort: ["risk", "value", "newest"].includes(store.get("sort")) ? store.get("sort") : "risk", data: {}, strips: {}, lastPasted: null };
+const state = { desk: DESKS[store.get("desk")] ? store.get("desk") : "claims", view: "pending", filter: "all", region: "all", msgDesk: "all",
+                sort: ["risk", "value", "newest", "oldest"].includes(store.get("sort")) ? store.get("sort") : "risk", data: {}, strips: {}, lastPasted: null };
 const isDeskView = (v) => VIEW_DESK[v] && VIEW_DESK[v] !== "claims";
 
 /* ---------- talking to the API */
@@ -104,7 +104,7 @@ async function load(view, force = false) {
 
 const COUNTS = {
   pending: (d) => d.length, inbox: (d) => d.length, reviews: (d) => d.length, warning: (d) => d.length,
-  returns: (d) => d.filter((r) => r.status === "return").length, actions: (d) => d.filter((r) => r.open).length,
+  returns: (d) => d.filter((r) => r.status === "return").length, actions: (d) => d.filter((r) => r.open).length, messages: (d) => d.length,
 };
 function updateCounts() {
   viewsOf().forEach((v) => {
@@ -145,10 +145,10 @@ function renderToolbar() {
   if (isDeskView(state.view)) { tb.innerHTML = deskToolbar(state.view); return; }
   if (state.view === "pending") {
     const rows = Array.isArray(state.data.pending) ? state.data.pending : [];
-    const n = (s) => rows.filter((r) => outcome(r.outcome).short === s).length;
+    const n = (s) => rows.filter((r) => (s === "late" ? r.days_open > 30 : outcome(r.outcome).short === s)).length;
     const f = (key, label, ic) => `<button class="filter" data-filter="${key}" aria-pressed="${state.filter === key}">${ic ? icon(ic) : ""}${label}${rows.length ? ` <span class="num">${key === "all" ? rows.length : n(key)}</span>` : ""}</button>`;
-    tb.innerHTML = f("all", "All") + f("Reject", "Reject", "reject") + f("Person", "Person", "person") + f("Escalate", "Escalate", "escalate") + f("Approve", "Approve", "approve")
-      + `<label class="sr" for="sort">Sort</label><select id="sort"><option value="risk">Riskiest first</option><option value="value">Highest value</option><option value="newest">Newest</option></select>`;
+    tb.innerHTML = f("all", "All") + f("Reject", "Reject", "reject") + f("Person", "Person", "person") + f("Escalate", "Escalate", "escalate") + f("Approve", "Approve", "approve") + f("late", "Over 30 days", "escalate")
+      + `<label class="sr" for="sort">Sort</label><select id="sort"><option value="risk">Riskiest first</option><option value="value">Highest value</option><option value="newest">Newest</option><option value="oldest">Oldest first</option></select>`;
     $("#sort").value = state.sort;
   } else if (state.view === "inbox") {
     tb.innerHTML = `<a class="btn sm" href="#inbox-summary">${icon("list")}Check all</a><a class="btn sm" href="#paste">${icon("mail")}Paste an email</a>`
@@ -167,13 +167,14 @@ function rowsFor(view) {
   if (isDeskView(view)) return deskRows(view, data);
   if (view === "decisions") return data && data.records ? data.records : data;
   if (view !== "pending" || !Array.isArray(data)) return data;
-  let rows = state.filter === "all" ? data.slice() : data.filter((r) => outcome(r.outcome).short === state.filter);
+  let rows = state.filter === "all" ? data.slice() : data.filter((r) => (state.filter === "late" ? r.days_open > 30 : outcome(r.outcome).short === state.filter));
   // Riskiest first: expiry leakage and repeats before a breakage claim that is only late (Neha, 25 Nov).
   const risk = (r) => (r.late_transit_only ? 1.5 : outcome(r.outcome).rank);
   const by = {
     risk: (a, b) => risk(a) - risk(b) || (b.claim_value || 0) - (a.claim_value || 0),
     value: (a, b) => (b.claim_value || 0) - (a.claim_value || 0),
     newest: (a, b) => parseDate(b.claim_date) - parseDate(a.claim_date),
+    oldest: (a, b) => parseDate(a.claim_date) - parseDate(b.claim_date),
   }[state.sort];
   return rows.sort(by);
 }
@@ -182,7 +183,7 @@ function rowHtml(view, r) {
   if (isDeskView(view)) return deskRowHtml(view, r);
   if (view === "pending") {
     return `<button class="row" data-href="#claim/${esc(r.claim_no)}" title="${esc(r.reason || "")}">${badge(r.outcome)}<span class="id">${esc(r.claim_no)}</span>`
-      + `<span class="amt">${inr0(r.claim_value)}</span><span class="sub">${esc(r.claim_date)} · ${esc(r.stockist_code)} · ${esc(r.sku_code)} · ${num(r.qty)} packs · ${esc(r.claim_type)}${r.late_transit_only ? " · late only" : ""}</span></button>`;
+      + `<span class="amt">${inr0(r.claim_value)}</span><span class="sub">${esc(r.claim_date)} · ${esc(r.stockist_code)} · ${esc(r.sku_code)} · ${num(r.qty)} packs · ${esc(r.claim_type)}${r.late_transit_only ? " · late only" : ""}${r.days_open != null ? ` · <span class="${r.days_open > 30 ? "warn-t" : ""}">${num(r.days_open)} days</span>` : ""}</span></button>`;
   }
   if (view === "inbox") {
     const first = r.outcomes && r.outcomes.length ? badge(r.outcomes.slice().sort((a, b) => outcome(a).rank - outcome(b).rank)[0])
@@ -217,7 +218,8 @@ async function renderList() {
   if (!rows.length) {
     const msg = { pending: "No pending claims match this filter.", reviews: "Nothing is waiting for a person.", decisions: "No decisions yet. Open a review from any claim.", inbox: "The mailbox is empty.",
       warning: "No batch below 70% shelf life in this region.", actions: "No stock decisions yet.", returns: "No stock qualifies for return.", cover: "No stockist above 2.5 months.",
-      cnfs: "No C&Fs in this snapshot.", skus: "No SKUs in the scheme file.", quarters: "No quarters to show yet.", pools: "No pools to show yet.", months: "No months to run." }[view] || "Nothing to show.";
+      cnfs: "No C&Fs in this snapshot.", skus: "No SKUs in the scheme file.", quarters: "No quarters to show yet.", pools: "No pools to show yet.", months: "No months to run.",
+      messages: "No message for this desk." }[view] || "Nothing to show.";
     list.innerHTML = `<li class="empty">${icon("list")}<h2>All clear</h2><p>${msg}</p></li>`;
     return;
   }
@@ -260,11 +262,13 @@ function facts(items) {
 
 function claimFacts(c, money = {}) {
   return facts([
-    ["Claim date", esc(c.claim_date)], ["Type", esc(c.claim_type)], ["Stockist", `<span class="mono">${esc(c.stockist_code)}</span> · ${esc(c.cnf_code)}`],
+    ["Claim date", esc(c.claim_date)], ["Type", esc(c.claim_type)], ["Stockist", `${c.row != null ? stk(c.stockist_code) : `<span class="mono">${esc(c.stockist_code)}</span>`} · ${esc(c.cnf_code)}`],
     ["SKU / batch", `<span class="mono">${esc(c.sku_code)} / ${esc(c.batch_no)}</span>`], ["Quantity", `<span class="num">${num(c.qty)}</span> packs`],
     ["Claim value", `<span class="num">${inr(c.claim_value)}</span>${money.claim_value_filled ? ' <span class="tag assumed">qty × PTS</span>' : ""}`],
     ["Invoice ref", c.original_invoice_ref ? `<span class="mono">${esc(c.original_invoice_ref)}</span>` : '<span class="muted">none</span>'],
     ["Register status", `${esc(c.status)}${c.credit_note_no ? `<div class="small mono">${esc(c.credit_note_no)} · ${inr(c.credit_value)}</div>` : ""}`],
+    c.age ? [c.age.pending ? "Open for" : "Claim to credit note", `<span class="num ${c.age.over ? "warn-t" : ""}">${num(c.age.days)} days</span>`
+      + `<div class="small muted">to ${esc(c.age.until)} · policy ${c.age.limit} days (§5.6)${c.age.over ? ` · ${num(c.age.days - c.age.limit)} days late` : ""}</div>`] : null,
   ]);
 }
 
@@ -499,7 +503,8 @@ async function showSteps(btn) {
 
 /* ---------- routing */
 const KIND_TITLES = { returns: "Return to the CDC", allocation: "Allocation shares", "stock-decisions": "Stock decisions", schemes: "Schemes",
-  cover: "Stockist cover", money: "Money", "inbox-summary": "Claims mailbox", decisions: "Decisions", paste: "Paste an email" };
+  cover: "Stockist cover", money: "Money", "inbox-summary": "Claims mailbox", decisions: "Decisions", paste: "Paste an email",
+  "messages-summary": "The real messages" };
 
 async function route() {
   const h = decodeURIComponent(location.hash.slice(1));
@@ -512,6 +517,7 @@ async function route() {
     if (ROUTE_DESK[kind] !== state.desk) setDesk(ROUTE_DESK[kind]);
     return deskRoute(kind, id);
   }
+  if (kind === "stockist") return openStockist(id);
   if (kind === "claim") return openClaim(id);
   if (kind === "email") return openEmail(id);
   if (kind === "review") return openReview(id);
@@ -536,6 +542,7 @@ document.addEventListener("click", async (e) => {
   const tab = t.closest(".tab"); if (tab) return setView(tab.dataset.view);
   const desk = t.closest("[data-desk]"); if (desk) { setDesk(desk.dataset.desk); if (location.hash) goBack(); else route(); return; }
   const reg = t.closest("[data-region]"); if (reg) { state.region = reg.dataset.region; renderToolbar(); return renderList(); }
+  const md = t.closest("[data-msgdesk]"); if (md) { state.msgDesk = md.dataset.msgdesk; renderToolbar(); return renderList(); }
   const row = t.closest("#list .row[data-href]"); if (row) return go(row.dataset.href);
   const f = t.closest(".filter"); if (f) { state.filter = f.dataset.filter; renderToolbar(); return renderList(); }
   if (t.closest("[data-back]")) return goBack();
@@ -577,7 +584,7 @@ document.addEventListener("submit", async (e) => {
     e.preventDefault();
     const q = $("#q").value.trim().toUpperCase();
     if (!q) return;
-    go(q.startsWith("EML") ? `#email/${q}` : /^CF-?[A-Z]\d{2}$/.test(q) ? `#stock/${q.replace(/^CF-?/, "CF-")}`
+    go(q.startsWith("EML") ? `#email/${q}` : /^STK\d{4}$/.test(q) ? `#stockist/${q}` : /^CF-?[A-Z]\d{2}$/.test(q) ? `#stock/${q.replace(/^CF-?/, "CF-")}`
       : /^PFL-?\d{4}$/.test(q) ? `#sku/${q.replace("-", "")}` : /^\d{4}-\d{2}$/.test(q) ? `#month/${q}` : `#claim/${q}`);
     $("#q").blur();
     return;

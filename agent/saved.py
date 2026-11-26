@@ -1,7 +1,7 @@
 """Saved results of the slow runs, so a new server instance doesn't spend seconds recomputing them.
 
 The extracts never change, so the verdict on every pending claim, the inbox summary, the network review and the
-monthly claims runs come out the same every time. `python checks/build_saved.py` works them out once, through the
+monthly claims runs and the answers to the real messages come out the same every time. `python checks/build_saved.py` works them out once, through the
 same graphs, and writes cache/saved_results.json.gz next to the email cache.
 
 They are used only when the file's fingerprint matches this instance's: the agent code, config.py, the seven CSVs, the
@@ -20,7 +20,7 @@ from agent import obs
 
 ROOT = Path(__file__).resolve().parent.parent
 FILE = ROOT / "cache" / "saved_results.json.gz"
-INPUTS = ("agent/*.py", "config.py", "data/*.csv", "cache/parsed_emails.json")
+INPUTS = ("agent/*.py", "config.py", "data/*.csv", "cache/parsed_emails.json", "messages/*.json")
 
 
 def fingerprint() -> str:

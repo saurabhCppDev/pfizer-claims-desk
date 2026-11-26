@@ -220,6 +220,7 @@ def check_claim(claim_no: str = "", claim: dict | None = None) -> dict:
         claim = {k: (None if isinstance(v, float) and pd.isna(v) else v) for k, v in claim.items()}
         claim["row"] = None if c.get("_row") is None else int(c["_row"])
         claim["claim_date"] = c["cd"].strftime("%d-%m-%Y")      # raw value stays in the evidence rows
+        claim["age"] = D.claim_age(c) if c.get("_row") is not None else None   # register claims only
     order = {name: i for i, name in enumerate(CHECKS)}
     checks = sorted(out.get("checks", []), key=lambda ch: order[ch["check"]])
     return {"claim": claim, "decision": out["decision"], "checks": checks,
