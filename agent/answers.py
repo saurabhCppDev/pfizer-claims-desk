@@ -189,8 +189,8 @@ def claim_preview(code: str, batch: str, invoices: list[str]) -> tuple[list, lis
                       "free (§5.5); no claim on it yet", [{"file": "batch_master.csv", "row": int(b["_row"])}]))
     says = [f"Batch {batch} came on {'scheme ' + ', '.join(scheme) if scheme else 'paid lines'}. A near-expiry claim on it "
             f"can be raised from {_d(opens)}, for no more than the {ceiling:,.0f} packs of it invoiced to {code} (including "
-            "free). Whether stock a stockist sold on to a sub-stockist can be claimed on its invoice is Finance's call: "
-            "the policy doesn't say."]
+            f"free). Any credit note can go only to the stockist invoiced, {code} (§8.3); whether stock it sold on to a "
+            "sub-stockist qualifies at all, the policy doesn't say, and Neha rules."]
     draft = [f"Batch {batch} was invoiced to you on {', '.join(r['invoice_no'] + ' of ' + _d(r['date']) for r in on)}. A "
              f"near-expiry claim on it can be raised from {_d(opens)}; claims on this batch cannot exceed the "
              f"{ceiling:,.0f} packs of it invoiced to you. Whether packs now with your sub-stockist can be included is "

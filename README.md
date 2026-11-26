@@ -20,7 +20,11 @@ One LangGraph system, four desks, each for a named user with a weekly decision, 
 
 Also: one page per stockist (`#stockist/STK0007`: orders cut and where that stock is, cover, claims, short-dated
 dispatches); every dispatch below 60% shelf life on the C&F page (flagged, not blocked); and each pending claim's age
-against the 30 days of §5.6, with an "Over 30 days" filter on the queue.
+against the 30 days of §5.6, with "Over 30 days" and "Credit now" (past 30 days, every check passed) filters on
+the queue. Each C&F page also shows what its claim remarks evidence (a lookup table on the ten phrases) and what each
+monthly destruction certificate must list; the Money desk adds the inputs for the returns provision; the allocation
+page adds the scheme overlay per SKU and C&F from the last four quarter-ends; each stockist page says per SKU what the
+stockist can be told, with a draft.
 
 Every number on screen shows the CSV row or the policy clause it came from.
 
@@ -79,6 +83,7 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `GET /api/money`, `GET /api/money/month/{yyyy-mm}` | the annual pools; one month of claims through the claims graph |
 | `GET /api/stock.csv`, `GET /api/allocation.csv` | every batch with its band and rows; proposed shares per SKU |
 | `GET /api/stockists/{code}` | one stockist: orders cut and where that stock is now, cover (estimate), claims, short-dated dispatches |
+| `GET /api/destruction.csv?cnf=` | every claim credited in the 12 months, by credit-note month: what each destruction certificate must list |
 | `GET /api/messages`, `GET /api/messages/{id}` | the real messages with what each was read as; one message with its checks, answer and draft |
 
 **Queue order (Riskiest first):** recommended rejects on expiry claims, then claims that need a person (repeats, no invoice reference), then rejects that are only a late breakage or short-supply claim, then the rest; highest value first within each. The client's answer of 25 Nov: flag late transit claims but keep them in proportion, because the real leakage is repeats, claims more than 90 days after expiry and quantities above what was invoiced.

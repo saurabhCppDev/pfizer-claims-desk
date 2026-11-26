@@ -169,6 +169,20 @@ async function openCnf(cnf) {
       + `</tbody></table></div>` : `<p class="muted small">None in these 12 months.</p>`)
     + method(`${sd.lines} invoice lines to ${sd.stockists} stockists, ${lakh(sd.value)} at PTS. Shelf life on the invoice date = (expiry − invoice date) ÷ (expiry − manufacture), from batch_master.csv. The stockist may refuse stock below 60%; under 60 days to expiry may never be dispatched (§7.1).`)
     + cites(sd.cite);
+  const du = r.claims_duties;
+  if (du) {
+    const v = du.verification, x = du.destruction;
+    html += `<div class="section-title">${icon("shield")}Claims this C&F verified · ${esc(v.from)} to ${esc(v.to)} · what its remark says (Sch 2 §2.6 step 4)</div>`
+      + `<div class="table-wrap"><table class="grid"><thead><tr><th>The remark</th><th class="num">Claims</th><th class="num">Share</th><th class="num">Value</th></tr></thead><tbody>`
+      + v.rows.map((k) => `<tr><td class="${k.kind === "names_check" ? "" : k.kind === "none" || k.kind === "generic" ? "warn-t" : ""}">${esc(k.label)}</td><td class="num">${num(k.claims)}</td><td class="num">${pct(k.share, 0)}</td><td class="num">${lakh(k.value)}</td></tr>`).join("")
+      + `</tbody></table></div>` + method(`${pct(v.named_share, 0)} of the ${num(v.claims)} claims name what was checked. The phrases: ${v.phrases.map((p) => `${p.remark} ${p.claims}`).join(" · ")}. A lookup table maps each phrase; nothing here is read by the model.`)
+      + `<div class="section-title">${icon("file")}Destruction certificates due · one a month (Sch 2 §2.7) · none is in the pack</div>`
+      + `<div class="table-wrap"><table class="grid"><thead><tr><th>Credit-note month</th><th class="num">Claims</th><th class="num">Batches</th><th class="num">Packs</th><th class="num">Value</th></tr></thead><tbody>`
+      + x.months.map((m) => `<tr><td class="mono">${esc(m.month)}</td><td class="num">${num(m.claims)}</td><td class="num">${num(m.batches)}</td><td class="num">${num(m.packs)}</td><td class="num">${lakh(m.value)}</td></tr>`).join("")
+      + `</tbody></table></div><p><a class="btn sm" href="/api/destruction.csv?cnf=${esc(r.cnf_code)}">${icon("download")}What each certificate must list (CSV)</a></p>`
+      + method(`Every claim credited ${x.from} to ${x.to}: ${num(x.claims)} claims, ${num(x.batches)} batches, ${num(x.packs)} packs. Its goods should be in quarantine, then destroyed and listed on that month's certificate. Without the certificates a credit can't be matched to stock destroyed; QA asked for 12 months of them for November.`)
+      + cites([...v.cite, ...x.cite]);
+  }
   html += `<div class="section-title">${icon("list")}${e01 ? "Oldest-batch pick list for Hooghly · FEFO can't be set in the WMS before January" : "Pick list · oldest billable batch first"}</div>`
     + `<div class="table-wrap"><table class="grid"><thead><tr><th>SKU</th><th>Pick first</th><th class="num">Packs held</th><th class="num">Months of cover</th><th></th></tr></thead><tbody>`
     + r.skus.filter((k) => k.pick_first).map((k) => `<tr><td><span class="mono">${esc(k.sku_code)}</span> <span class="muted small">${esc(k.product)}</span></td><td class="mono">${esc(k.pick_first)}</td><td class="num">${num(k.qty)}</td>`
@@ -247,6 +261,10 @@ async function openAllocation() {
     + a.per_sku.map((p) => `<tr><td class="mono">${esc(p.sku_code)}</td>${a.rows.map((r) => { const cu = p.current[r.cnf_code], pr = p.proposed[r.cnf_code];
       const d = (pr || 0) - (cu || 0); return `<td class="num ${Math.abs(d) >= 0.03 ? (d > 0 ? "bad-t" : "warn-t") : ""}">${pct(pr, 0)} <span class="muted small">${pct(cu, 0)}</span></td>`; }).join("")}</tr>`).join("")
     + `</tbody></table></div><p class="muted small">Proposed (last 6 months of orders) · <span class="muted">current FY25 in grey</span>. Shares in packs.</p>`
+    + `<div class="section-title">${icon("escalate")}Scheme overlay from history · per SKU and C&F · for Vaishali, instead of one national number</div>`
+    + `<div class="table-wrap"><table class="grid"><thead><tr><th>SKU</th><th class="num">Normal month</th><th class="num">Quarter-end month</th><th class="num">× normal</th><th class="num">Spike</th>${a.rows.map((r) => `<th class="num">${esc(r.cnf_code.replace("CF-", ""))}</th>`).join("")}</tr></thead><tbody>`
+    + (a.overlay || []).map((o) => `<tr><td><span class="mono">${esc(o.sku_code)}</span> <span class="muted small">${esc(o.product)}</span></td><td class="num">${num(o.normal_month)}</td><td class="num">${num(o.quarter_end_month)}</td><td class="num">${o.times == null ? "–" : o.times.toFixed(2)}</td><td class="num">${num(o.uplift)}</td>${a.rows.map((r) => `<td class="num">${o.by_cnf[r.cnf_code] ? pct(o.by_cnf[r.cnf_code], 0) : "–"}</td>`).join("")}</tr>`).join("")
+    + `</tbody></table></div>` + method(`Quarter-end months ${(a.overlay_months || []).join(", ")}: packs dispatched above each C&F's normal (non-scheme) month, averaged, and each C&F's share of that spike. History, not a forecast: it tells planning where the scheme volume lands, which one national number can't. Kavita doesn't want S&OP to chase the spike; this sizes it.`)
     + cites(a.cite) + footer(n) + `</div>`);
 }
 
@@ -332,11 +350,12 @@ async function openStockist(code) {
     + kpi("Pending claims", num(cl.pending.length), `${cl.pending.filter((c) => c.days_open > 30).length} over 30 days`, "escalate")
     + kpi("Shipped below 60%", lakh(p.short_dispatch.value), `${p.short_dispatch.lines} lines in 12 months`, "alert") + `</div>`;
   html += `<div class="section-title">${icon("reject")}Ordered but not supplied · and where that stock is now</div>`
-    + (o.cut_skus.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>SKU</th><th>Cut on</th><th class="num">Unmet packs</th><th class="num">Unmet value</th>${cnfs.map((c) => `<th class="num">${esc(c.replace("CF-", ""))}</th>`).join("")}</tr></thead><tbody>`
-      + o.cut_skus.map((u) => `<tr><td><span class="mono">${esc(u.sku_code)}</span> <span class="muted small">${esc(u.product)}</span></td><td class="small">${esc([...new Set(u.cut_on)].join(", "))}</td><td class="num">${num(u.unmet)}</td><td class="num">${inr0(u.unmet_value)}</td>${where(u)}</tr>`).join("")
+    + (o.cut_skus.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>SKU</th><th>Cut on</th><th class="num">Unmet packs</th><th class="num">Unmet value</th>${cnfs.map((c) => `<th class="num">${esc(c.replace("CF-", ""))}</th>`).join("")}<th>What to tell them</th></tr></thead><tbody>`
+      + o.cut_skus.map((u) => `<tr><td><span class="mono">${esc(u.sku_code)}</span> <span class="muted small">${esc(u.product)}</span></td><td class="small">${esc([...new Set(u.cut_on)].join(", "))}</td><td class="num">${num(u.unmet)}</td><td class="num">${inr0(u.unmet_value)}</td>${where(u)}<td class="small ${u.answer.status === "now" ? "ok-t" : u.answer.status === "cdc" ? "bad-t" : ""}">${esc(u.answer.text)}</td></tr>`).join("")
       + `</tbody></table></div><p class="muted small">Packs held at each C&F on ${esc(p.as_of)}, with months of cover. <span class="warn-t">Amber</span>: above 2 months. <span class="ok-t">Green</span>: qualifies for return to the CDC. Zero everywhere: only the CDC can supply it.</p>`
       : `<p class="muted small">Every order line in this window was filled.</p>`)
-    + method(p.method.orders + " " + p.method.network);
+    + method(p.method.orders + " " + p.method.network)
+    + (p.draft ? `<div class="section-title">${icon("mail")}What the stockist can be told · the RSM edits and sends it</div><textarea class="reply" id="reply" aria-label="Draft to the stockist">${esc(p.draft)}</textarea><p><button class="btn sm" data-copy="reply">${icon("copy")}Copy</button></p>` : "");
   html += `<div class="section-title">${icon("alert")}Already holds too much · estimate, no scheme on these (§4.5)</div>`
     + (p.cover.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>SKU</th><th class="num">Bought, last 3 months</th><th class="num">Normal month</th><th class="num">Estimated months</th></tr></thead><tbody>`
       + p.cover.map((w) => `<tr><td><a class="link mono" href="#sku/${esc(w.sku_code)}">${esc(w.sku_code)}</a></td><td class="num">${num(w.bought_3m)}</td><td class="num">${num(Math.round(w.normal_month))}</td><td class="num">${Number(w.months).toFixed(2)}</td></tr>`).join("")
@@ -440,7 +459,9 @@ async function openMoney() {
     + method("Each month: every claim logged in expiry_claims.csv goes through the same claims graph a reviewer uses. Would have stopped = credited claims it recommends rejecting (window §5.2 or cumulative quantity §5.5); money paid = credit_value_inr.")
     + `<div class="section-title">${icon("list")}Other pools · annual · they overlap, do not add them up</div><div class="table-wrap"><table class="grid"><thead><tr><th>Pool</th><th class="num">Size</th><th>Period</th><th>Method</th><th>Owner</th></tr></thead><tbody>`
     + p.rows.map((r) => `<tr><td><a class="link" href="${esc(r.view)}">${esc(r.pool)}</a></td><td class="num">${money(r.value)}</td><td>${esc(r.period)}</td><td class="small">${esc(r.method)}</td><td>${esc(r.owner)}</td></tr>`).join("")
-    + `</tbody></table></div><p class="muted small">${esc(p.note)}</p>` + cites(p.rows.flatMap((r) => r.cite)) + footer(p) + `</div>`);
+    + `</tbody></table></div><p class="muted small">${esc(p.note)}</p>`
+    + provisionHtml(p.provision)
+    + cites(p.rows.flatMap((r) => r.cite)) + footer(p) + `</div>`);
   const tot = { stop: [0, 0], person: [0, 0], dbl: [0, 0] };
   let done = 0;
   for (const m of months) {                                   // one month at a time: each is a few seconds
@@ -457,6 +478,18 @@ async function openMoney() {
       + kpi("Would have sent to a person", lakh(tot.person[1]), `${tot.person[0]} credited claims`, "person")
       + kpi("Double credits", lakh(tot.dbl[1]), `${tot.dbl[0]} claims · reverse against the balance (§3.3)`, "escalate") + kpi("Months run", `${done}/${months.length}`, "", "list");
   }
+}
+
+function provisionHtml(v) {
+  if (!v) return "";
+  const q = v.qbr, by = v.pending.by_outcome, o = (k) => by[k] || { claims: 0, value: 0 };
+  return `<div class="section-title">${icon("db")}Returns provision · the inputs for the year-end figure · Finance sets it</div>`
+    + `<div class="kpis">${kpi("Closing provision, 30 Jun", cr(q.closing), `opening ${cr(q.opening)} + charged ${cr(q.charged)} − used ${cr(q.utilised)} (QBR §3.2)`, "db")}`
+    + kpi(`Pending on ${v.pending.as_of}`, lakh(v.pending.value), `${v.pending.claims} claims · the tool: ${lakh(o("Approve").value)} pass, ${lakh(o("Needs a person").value)} to a person, ${lakh(o("Recommend reject").value)} to reject`, "list")
+    + kpi("Double credits to reverse", lakh(v.double_credits_last_4q), "last 4 quarters, against the balance (§3.3)", "escalate") + `</div>`
+    + `<div class="table-wrap"><table class="grid"><thead><tr><th>Quarter</th><th class="num">Claims logged</th><th class="num">of which NE/expiry</th><th class="num">Credited (by credit-note date)</th></tr></thead><tbody>`
+    + v.quarters.map((r) => `<tr><td class="mono">${esc(r.quarter)}</td><td class="num">${lakh(r.logged)}</td><td class="num">${lakh(r.logged_ne)}</td><td class="num">${lakh(r.credited)}</td></tr>`).join("")
+    + `</tbody></table></div>` + method(v.method + ` The QBR: raised by ${cr(q.raised)} at the half-year on the auditors' advice; NE/expiry logged ${cr(q.logged_q1)} in Q1 FY27.`) + cites(v.cite);
 }
 
 async function openMonth(m) {

@@ -37,6 +37,24 @@ def where_it_sits(net: dict, sku: str) -> list[dict]:
     return out
 
 
+def supply_answer(network: list[dict], own_cnf: str, as_of: str) -> dict:
+    """#33: what a stockist can be told about one SKU it couldn't get, from where that SKU sits now."""
+    held = [n for n in network if n["packs"] > 0]
+    own = next((n for n in held if n["cnf_code"] == own_cnf), None)
+    spare = [n for n in held if n["cnf_code"] != own_cnf and (n["months"] or 0) > C.value("CNF_TARGET_MONTHS")]
+    if own:
+        return {"status": "now", "text": f"{own_cnf} holds {own['packs']:,.0f} packs on {as_of}: it can be supplied now"}
+    if spare:
+        where = ", ".join(f"{n['cnf_code']} ({n['months']:.1f} months)" for n in spare)
+        ready = any(n["return"] == "return" for n in spare)
+        return {"status": "move", "text": f"none at {own_cnf}; {where} hold{'s' * (len(spare) == 1)} more than 2 months. "
+                f"{'It qualifies for return to the CDC now' if ready else 'A return to the CDC needs Kavita'} "
+                f"(10 to 14 days), then dispatch to {own_cnf}"}
+    if held:
+        return {"status": "wait", "text": "held elsewhere, but no C&F has any to spare: it waits for the next CDC dispatch"}
+    return {"status": "cdc", "text": f"in no C&F on {as_of}: only the CDC can supply it"}
+
+
 def unmet_orders(code: str, start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
     """Order lines cut between two dates, per SKU; re-orders within 30 days counted once (Kavita, 21 Nov)."""
     o = D.order_lines()
@@ -68,6 +86,15 @@ def profile(code: str, as_of: str | None = None, months: int = 3) -> dict | None
     unmet = unmet_orders(code, start, day)
     for u in unmet:
         u["network"] = where_it_sits(net, u["sku_code"])
+        u["answer"] = supply_answer(u["network"], s.cnf_code, _d(day))
+    draft = ([f"Dear {s.stockist_name}, here is where the orders we could not supply stand on {_d(day)}:"]
+             + [f"- {u['product']}: " + {"now": "in stock at your C&F now; please place the order again",
+                                         "move": "held at another C&F; it has to go back through our central warehouse "
+                                                 "first (10 to 14 days) before it can be sent to yours",
+                                         "wait": "short across our network; it will come with the next central dispatch",
+                                         "cdc": "short across our network; it depends on supply from our central warehouse"}[u["answer"]["status"]]
+                for u in unmet]
+             + ["Your regional manager will confirm dates. Regards, Pfizer Commercial Operations"]) if unmet else []
 
     o = D.order_lines()
     mine = o[(o.stockist_code == code) & (o.date > start) & (o.date <= day)]
@@ -99,7 +126,7 @@ def profile(code: str, as_of: str | None = None, months: int = 3) -> dict | None
         "orders": {"lines": int(len(mine)), "ordered_value": ordered_v, "supplied_value": supplied_v,
                    "fill_by_value": supplied_v / ordered_v if ordered_v else None,
                    "unmet_value": sum(u["unmet_value"] for u in unmet), "cut_skus": unmet},
-        "cover": cover,
+        "cover": cover, "draft": "\n".join(draft),
         "claims": {"last_12_months": by_status, "pending": sorted(pend_rows, key=lambda r: -r["days_open"]),
                    "repeat_batches": sorted(repeats, key=lambda r: -r["value"])},
         "short_dispatch": {"lines": int(len(sh)), "value": float(sh.value.sum()), "rows": N.short_dispatch_rows(sh)},

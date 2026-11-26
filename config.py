@@ -203,9 +203,45 @@ RULES = {
                 "The company does not take back stock because of a price revision. Regulatory Affairs confirms each "
                 "year whether any relabelling is required."},
     "SUB_STOCKIST_CLAIM_TO_FINANCE": {
+        "value": True, "status": "assumed", "doc": "Pilot design", "clause": "our default, until Neha rules", "page": None,
+        "text": "A credit note can go only to the stockist the goods were invoiced to (§8.3), so a sub-stockist's stock "
+                "can only ever be claimed by, and credited to, that stockist. Whether it qualifies at all the policy "
+                "doesn't say: the tool checks the invoice, batch, window and quantity, and Neha rules.",
+        "open": "Can a stockist claim near-expiry stock it sold on to a sub-stockist (Om Distributors, 12 Oct)?"},
+    "CREDIT_ONLY_TO_INVOICED_STOCKIST": {
+        "value": True, "status": "policy", "doc": POLICY, "clause": "§8.3", "page": 4,
+        "text": "No scheme, discount or credit note may be offered to any person other than the stockist to whom the "
+                "goods are invoiced."},
+    "VERIFICATION_IN_REMARKS": {
+        "value": True, "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.6 step 4", "page": 3,
+        "text": "Carry out a physical verification within 10 working days and record the result in the remarks column."},
+    "DESTRUCTION_CERTIFICATE": {
+        "value": True, "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.6 step 6, §2.7", "page": 4,
+        "text": "Verified stock is held in quarantine until destruction. Expired and claimed stock is destroyed once a "
+                "month by an SPCB-authorised vendor; a certificate listing every batch and quantity, with the vendor's "
+                "manifest, goes to Commercial Finance. QA asked for 12 months of certificates for November (22 Sep)."},
+    "CN_HOLDS_UP_PAYMENT": {
+        "value": True, "status": "policy", "doc": POLICY, "clause": "§3.3 (page 2), §5.6 (page 4)", "page": None,
+        "text": "Credit notes are adjusted against the stockist's outstanding balance in the month they are issued (§3.3), "
+                "within 30 days of the claim (§5.6). A late one holds up collections: Matrix Medicos is withholding "
+                "payment of current invoices until its claim is credited (10 Sep)."},
+    "RETURNS_PROVISION_Q1": {
+        "value": {"opening": 2.10e7, "charged": 1.62e7, "utilised": 1.27e7, "closing": 2.45e7, "raised": 0.9e7,
+                  "logged_q1": 1.41e7},
+        "status": "policy", "doc": "FIN-QBR-FY27Q1-GM Quarterly Business Review", "clause": "§2, §3.2", "page": 2,
+        "text": "Provision for returns (Ind AS 115 refund liability), Q1 FY27: opening ₹2.10 cr, charged ₹1.62 cr, "
+                "utilised against credit notes ₹1.27 cr, closing ₹2.45 cr. Raised by ₹0.9 cr at the half-year on the "
+                "auditors' advice; NE/expiry claims logged ₹1.41 cr; GTN leakage from returns and FOC above 6% of gross."},
+    "PROVISION_INPUTS_ONLY": {
         "value": True, "status": "assumed", "doc": "Pilot design", "clause": "our default", "page": None,
-        "text": "The policy doesn't say whether stock a stockist sold on to a sub-stockist can be claimed on the "
-                "stockist's invoice. The tool checks the invoice, batch, window and quantity; Finance decides."},
+        "text": "The tool doesn't set the provision. It gives Finance the inputs from the extracts: claims logged and "
+                "credited by quarter, the pending claims by the tool's verdict, and what the desks would stop or recover."},
+    "OVERLAY_FROM_HISTORY": {
+        "value": 4, "status": "assumed", "doc": "Pilot design", "clause": "our default, for Vaishali's ask of 23 Oct",
+        "page": None,
+        "text": "Scheme overlay per SKU and C&F = the average of the last four quarter-end months' dispatches above that "
+                "C&F's normal (non-scheme) month. It replaces one national number per SKU from Sales; it is history, "
+                "not a forecast."},
     "SCHEME_IMPACT_ESTIMATE": {
         "value": True, "status": "assumed", "doc": "Pilot design", "clause": "our default, for Rohan Mehta's ask of 25 Aug",
         "page": None,
@@ -221,6 +257,19 @@ RULES = {
 # Region of each C&F, for the weekly early warning (each RDM sees their own; Kavita sees all).
 REGIONS = {"CF-N01": "North", "CF-N02": "North", "CF-E01": "East", "CF-S01": "South", "CF-S02": "South",
            "CF-W01": "West"}
+
+# What each remark in the claims register says about the C&F's verification (Schedule 2 §2.6 step 4). The register
+# holds only these ten phrases, so a lookup table does it; no model is needed.
+REMARK_KINDS = {"names_check": "names what was checked", "generic": "says nothing about what was checked",
+                "stockist_word": "the stockist's word only", "duplicate": "flags a duplicate", "none": "no remark"}
+REMARK_EVIDENCE = {
+    "Stock counted at C&F": "names_check", "Verified against invoice": "names_check",
+    "Checked with stockist ledger": "names_check", "Physical verification done": "names_check",
+    "Inv ref missing, verified on batch": "names_check",
+    "Invoice copy not attached, accepted on stockist ledger": "names_check",
+    "Verified": "generic", "OK as per policy": "generic",
+    "Party says invoice misplaced": "stockist_word", "Duplicate of earlier claim": "duplicate",
+}
 
 # Each C&F agent and the names people use for it in messages (CE-BRF-2026-07 §3: agent, city, territory).
 CNF_NAMES = {

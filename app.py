@@ -15,6 +15,7 @@ import time
 from datetime import date
 from pathlib import Path
 
+import pandas as pd
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel
@@ -333,7 +334,9 @@ def stock_cnf(cnf_code: str, as_of: str | None = None):
     rev = next((r for r in net["reviews"] if r["cnf_code"] == cnf_code.upper()), None)
     if rev is None:
         return answer({"error": f"No C&F {cnf_code} in cnf_stock_snapshot.csv."}, status_code=404)
-    return answer(rev | {"returns": [x for x in net["summary"]["returns"] if x["cnf_code"] == rev["cnf_code"]]})
+    from agent import cnf_claims
+    return answer(rev | {"returns": [x for x in net["summary"]["returns"] if x["cnf_code"] == rev["cnf_code"]],
+                         "claims_duties": cnf_claims.duties(rev["cnf_code"], net["as_of"])})     # as_of is yyyy-mm-dd
 
 
 @app.get("/api/stockists/{code}")
@@ -356,7 +359,7 @@ def money_pools(as_of: str | None = None):
     net, err = _network(as_of)
     if err:
         return err
-    return answer(money.pools(net) | {"months": money.months()})
+    return answer(money.pools(net) | {"months": money.months(), "provision": money.provision(), "credit_now": money.credit_now()})
 
 
 @app.get("/api/money/month/{month}")
@@ -391,6 +394,19 @@ def stock_csv(as_of: str | None = None):
     cols = ["snapshot_date", "cnf_code", "sku_code", "batch_no", "qty", "value", "mfg", "expiry", "rsl", "days_to_expiry",
             "band", "rsl_after_transit", "source_rows"]
     return _csv(rows, cols, f"cnf_stock_{net['as_of']}.csv")
+
+
+@app.get("/api/destruction.csv")
+def destruction_csv(cnf: str | None = None, as_of: str | None = None):
+    """What each monthly destruction certificate must list (Schedule 2 §2.7): every credited claim in the 12 months to
+    the snapshot date, by credit-note month, with its register row. For QA's November inspection."""
+    from agent import cnf_claims
+    from agent import network_graph as N
+    end = pd.Timestamp(as_of or N.snapshot_dates()[-1])
+    rows = cnf_claims.destruction_rows(cnf.upper() if cnf else None, end - pd.DateOffset(months=12), end)
+    cols = ["certificate_month", "cnf_code", "claim_no", "stockist_code", "sku_code", "batch_no", "packs", "claim_type",
+            "credit_note_no", "credit_note_date", "register_row"]
+    return _csv(rows, cols, f"destruction_certificates_due_{(cnf or 'all').upper()}_{end:%Y-%m-%d}.csv")
 
 
 @app.get("/api/allocation.csv")

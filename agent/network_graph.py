@@ -94,6 +94,32 @@ def invoice_shelf_life(invoice_no: str) -> list[dict]:
     return out
 
 
+def scheme_overlay(as_of: str) -> list[dict]:
+    """#34: the scheme spike per SKU and C&F from history: the last four quarter-end months' dispatches above each C&F's
+    normal (non-scheme) month. It replaces one national number per SKU from Sales (Vaishali, 23 Oct). History, not a
+    forecast; Kavita doesn't want S&OP to chase the spike, so it is shown, not planned against."""
+    d, end = dispatches(), _ts(as_of)
+    n = C.value("OVERLAY_FROM_HISTORY")
+    qe = sorted(m for m in d.month.unique() if m.month in QUARTER_END and m.end_time.normalize() <= end)[-n:]
+    if not qe:
+        return []
+    normal = normal_month(as_of)
+    x = d[d.month.isin(qe)].groupby(["sku_code", "cnf_code", "month"]).supplied.sum().groupby(level=[0, 1]).sum() / len(qe)
+    skus = D.skus()
+    out = []
+    for sku in sorted(set(x.index.get_level_values(0))):
+        per = {c: max(0.0, float(v) - float(normal.get((c, sku), 0.0))) for c, v in x.loc[sku].items()}
+        up, norm = sum(per.values()), float(sum(normal.get((c, sku), 0.0) for c in x.loc[sku].index))
+        if up <= 0:
+            continue
+        out.append({"sku_code": sku, "product": skus.loc[sku, "product_description"], "normal_month": round(norm),
+                    "quarter_end_month": round(float(x.loc[sku].sum())), "uplift": round(up),
+                    "times": round(float(x.loc[sku].sum()) / norm, 2) if norm else None,
+                    "uplift_value": up * float(skus.loc[sku, "pts_inr"]),
+                    "by_cnf": {c: round(v / up, 3) for c, v in per.items() if v > 0}})
+    return sorted(out, key=lambda r: -r["uplift_value"])
+
+
 def short_dispatch_rows(d: pd.DataFrame) -> list[dict]:
     return [{"date": _d(r["date"]), "invoice_no": r["invoice_no"], "stockist_code": r["stockist_code"],
              "cnf_code": r["cnf_code"], "sku_code": r["sku_code"], "batch_no": r["batch_no"], "packs": float(r["supplied"]),
@@ -274,6 +300,9 @@ def allocation(state: NetworkState) -> dict:
         "as_of": _d(end), "window": f"{(end.to_period('M') - months + 1).start_time:%d-%m-%Y} to {_d(end)}",
         "orders_per_month": per_month, "misplaced_per_month": misplaced, "rows": rows, "per_sku": per_sku,
         "unmet_last_4q": float(l4.sum()),
+        "overlay": scheme_overlay(state["as_of"]),
+        "overlay_months": [str(m) for m in sorted(m for m in dispatches().month.unique() if m.month in QUARTER_END
+                                                   and m.end_time.normalize() <= end)[-C.value("OVERLAY_FROM_HISTORY"):]],
         "method": "Current share = each C&F's share of dispatch value at PTS in FY25 (primary_sales.csv, Apr 2024-Mar 2025). "
                   "Demand share = share of ordered value at PTS over the last 6 months, re-orders after a cut line "
                   "counted once, March/June/September/December capped at the average of the other months.",

@@ -221,6 +221,10 @@ def check_claim(claim_no: str = "", claim: dict | None = None) -> dict:
         claim["row"] = None if c.get("_row") is None else int(c["_row"])
         claim["claim_date"] = c["cd"].strftime("%d-%m-%Y")      # raw value stays in the evidence rows
         claim["age"] = D.claim_age(c) if c.get("_row") is not None else None   # register claims only
+        if c.get("_row") is not None:                            # the C&F's verification note (Schedule 2 §2.6 step 4)
+            from agent.cnf_claims import remark_kind
+            k = remark_kind(c.get("remarks"))
+            claim["remark_kind"] = {"kind": k, "label": C.REMARK_KINDS[k]}
     order = {name: i for i, name in enumerate(CHECKS)}
     checks = sorted(out.get("checks", []), key=lambda ch: order[ch["check"]])
     return {"claim": claim, "decision": out["decision"], "checks": checks,

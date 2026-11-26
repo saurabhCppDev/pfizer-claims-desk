@@ -145,9 +145,9 @@ function renderToolbar() {
   if (isDeskView(state.view)) { tb.innerHTML = deskToolbar(state.view); return; }
   if (state.view === "pending") {
     const rows = Array.isArray(state.data.pending) ? state.data.pending : [];
-    const n = (s) => rows.filter((r) => (s === "late" ? r.days_open > 30 : outcome(r.outcome).short === s)).length;
+    const n = (s) => rows.filter((r) => matches(r, s)).length;
     const f = (key, label, ic) => `<button class="filter" data-filter="${key}" aria-pressed="${state.filter === key}">${ic ? icon(ic) : ""}${label}${rows.length ? ` <span class="num">${key === "all" ? rows.length : n(key)}</span>` : ""}</button>`;
-    tb.innerHTML = f("all", "All") + f("Reject", "Reject", "reject") + f("Person", "Person", "person") + f("Escalate", "Escalate", "escalate") + f("Approve", "Approve", "approve") + f("late", "Over 30 days", "escalate")
+    tb.innerHTML = f("all", "All") + f("Reject", "Reject", "reject") + f("Person", "Person", "person") + f("Escalate", "Escalate", "escalate") + f("Approve", "Approve", "approve") + f("late", "Over 30 days", "escalate") + f("clean", "Credit now", "approve")
       + `<label class="sr" for="sort">Sort</label><select id="sort"><option value="risk">Riskiest first</option><option value="value">Highest value</option><option value="newest">Newest</option><option value="oldest">Oldest first</option></select>`;
     $("#sort").value = state.sort;
   } else if (state.view === "inbox") {
@@ -160,6 +160,9 @@ function renderToolbar() {
   }
 }
 
+// "Over 30 days": past the 30 days of §5.6. "Credit now": past 30 days and every check passes (problem #28).
+const matches = (r, f) => (f === "all" ? true : f === "late" ? r.days_open > 30
+  : f === "clean" ? r.days_open > 30 && r.outcome === "Approve" : outcome(r.outcome).short === f);
 const parseDate = (d) => { const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(d || ""); return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : 0; };
 
 function rowsFor(view) {
@@ -167,7 +170,7 @@ function rowsFor(view) {
   if (isDeskView(view)) return deskRows(view, data);
   if (view === "decisions") return data && data.records ? data.records : data;
   if (view !== "pending" || !Array.isArray(data)) return data;
-  let rows = state.filter === "all" ? data.slice() : data.filter((r) => (state.filter === "late" ? r.days_open > 30 : outcome(r.outcome).short === state.filter));
+  let rows = data.filter((r) => matches(r, state.filter));
   // Riskiest first: expiry leakage and repeats before a breakage claim that is only late (Neha, 25 Nov).
   const risk = (r) => (r.late_transit_only ? 1.5 : outcome(r.outcome).rank);
   const by = {
@@ -267,6 +270,7 @@ function claimFacts(c, money = {}) {
     ["Claim value", `<span class="num">${inr(c.claim_value)}</span>${money.claim_value_filled ? ' <span class="tag assumed">qty × PTS</span>' : ""}`],
     ["Invoice ref", c.original_invoice_ref ? `<span class="mono">${esc(c.original_invoice_ref)}</span>` : '<span class="muted">none</span>'],
     ["Register status", `${esc(c.status)}${c.credit_note_no ? `<div class="small mono">${esc(c.credit_note_no)} · ${inr(c.credit_value)}</div>` : ""}`],
+    c.remark_kind ? ["C&F's verification note", `${c.remarks ? esc(c.remarks) : '<span class="muted">none</span>'} <span class="tag ${c.remark_kind.kind === "names_check" ? "" : "assumed"}">${esc(c.remark_kind.label)}</span>`] : null,
     c.age ? [c.age.pending ? "Open for" : "Claim to credit note", `<span class="num ${c.age.over ? "warn-t" : ""}">${num(c.age.days)} days</span>`
       + `<div class="small muted">to ${esc(c.age.until)} · policy ${c.age.limit} days (§5.6)${c.age.over ? ` · ${num(c.age.days - c.age.limit)} days late` : ""}</div>`] : null,
   ]);

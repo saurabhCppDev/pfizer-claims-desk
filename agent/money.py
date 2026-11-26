@@ -77,6 +77,51 @@ def month_run(month: str) -> dict:
         return _MONTHS[month]
 
 
+def credit_now() -> dict:
+    """#28: pending claims that pass every check and are past the 30 days of §5.6. Each late one holds up the
+    stockist's own payments (Matrix Medicos, 10 Sep): these can be credited today."""
+    from agent import queue
+    rows = D.list_claims(status="Pending", limit=1000)
+    v = queue.claim_verdicts([r["claim_no"] for r in rows])
+    late = [r for r in rows if (r["days_open"] or 0) > C.value("CN_DAYS_FROM_CLAIM")]
+    ok = [r for r in late if v.get(r["claim_no"], {}).get("outcome") == "Approve"]
+    return {"claims": len(ok), "value": sum(r["claim_value"] or 0 for r in ok), "late": len(late),
+            "late_value": sum(r["claim_value"] or 0 for r in late), "oldest_days": max((r["days_open"] for r in ok), default=0),
+            "stockists": len({r["stockist_code"] for r in ok}), "as_of": D.register_date().strftime("%d-%m-%Y")}
+
+
+def provision() -> dict:
+    """#32: the inputs for the year-end returns provision, from the extracts, next to the QBR's own figures. The tool
+    doesn't set the provision (Ind AS 115 refund liability); Finance does."""
+    from agent import queue
+    from agent.network_graph import _fy_q
+    c = D.claims()
+    ne = c.claim_type.isin(["Near expiry", "Expired"])
+    logged = c.groupby(_fy_q(c.cd)).claim_value.sum()
+    logged_ne = c[ne].groupby(_fy_q(c[ne].cd)).claim_value.sum()
+    cr = c[(c.status == "Credited") & c.cn_date.notna()]
+    credited = cr.groupby(_fy_q(cr.cn_date)).credit_value.sum()
+    quarters = [{"quarter": q, "logged": float(logged.get(q, 0)), "logged_ne": float(logged_ne.get(q, 0)),
+                 "credited": float(credited.get(q, 0))} for q in ["FY26Q1", "FY26Q2", "FY26Q3", "FY26Q4", "FY27Q1", "FY27Q2"]]
+    pend = c[c.status == "Pending"]
+    v = queue.claim_verdicts(list(pend.claim_no))
+    by = {}
+    for r in pend.itertuples():
+        o = v.get(r.claim_no, {}).get("outcome", "Not checked")
+        by.setdefault(o, {"claims": 0, "value": 0.0})
+        by[o]["claims"] += 1
+        by[o]["value"] += float(r.claim_value)
+    dbl = sum(month_run(m)["double_credits"]["value"] for m in L4_MONTHS)
+    q = C.value("RETURNS_PROVISION_Q1")
+    return {"qbr": q, "quarters": quarters, "pending": {"claims": int(len(pend)), "value": float(pend.claim_value.sum()),
+                                                          "by_outcome": by, "as_of": D.register_date().strftime("%d-%m-%Y")},
+            "double_credits_last_4q": dbl,
+            "method": "Logged = claim value by claim date; credited = credit value by credit-note date (expiry_claims.csv), "
+                      "by financial quarter. Pending = claims still pending on the register date, by the tool's verdict. "
+                      "The QBR's figures are quoted as written; the extract's own Q1 FY27 NE/expiry total differs slightly.",
+            "cite": [C.cite("RETURNS_PROVISION_Q1"), C.cite("PROVISION_INPUTS_ONLY"), C.cite("REVERSE_AGAINST_BALANCE")]}
+
+
 def pools(network: dict) -> dict:
     """The annual pools (last 4 quarters unless stated), each with its method, owner and where to see it."""
     a, s, sm = network["allocation"], network["schemes"], network["summary"]
@@ -86,7 +131,13 @@ def pools(network: dict) -> dict:
     target = C.value("EXPIRY_TARGET")
     e01 = next((r for r in network["reviews"] if r["cnf_code"] == "CF-E01"), None)
     fefo_ooo = sum(h["ooo"] for h in (e01 or {}).get("fefo", {}).get("history", []) if h["month"] >= "2026-02")
+    now = credit_now()
     rows = [
+        {"pool": "Clean claims past 30 days: credit now", "value": now["value"], "kind": "cash flow",
+         "period": f"pending on {now['as_of']}", "owner": "Neha Bansal's claims team", "view": "#pending",
+         "method": f"{now['claims']} pending claims that pass every check and are more than 30 days old (oldest "
+                   f"{now['oldest_days']} days), {now['stockists']} stockists. A late credit note holds up their payments",
+         "cite": [C.cite("CN_DAYS_FROM_CLAIM"), C.cite("CN_HOLDS_UP_PAYMENT")]},
         {"pool": "Orders that could not be filled (revenue at risk)", "value": a["unmet_last_4q"], "kind": "revenue",
          "period": "last 4 quarters", "owner": "Kavita Rao, Vaishali", "view": "#allocation",
          "method": "ordered - (invoiced + free) at PTS per order line; a re-order within 30 days of a cut line counted once",
