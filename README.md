@@ -128,4 +128,6 @@ cp .env.example .env               # then put your OpenRouter key in .env
 
 ## Deploy
 Follow the Build and Deploy Guide: push to a private GitHub repo, import into Vercel, set
-`OPENROUTER_API_KEY` and `MODEL`, deploy, then check `/api/health`.
+`OPENROUTER_API_KEY` and `MODEL`, add a Postgres database (Neon, from Vercel Storage, which sets `DATABASE_URL`) so
+reviews and decisions survive between requests, deploy, then check `/api/health` (`reviews_store` should say
+`postgres`).

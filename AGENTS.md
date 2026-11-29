@@ -3,12 +3,14 @@
 Read this file before every task. Keep it short and keep it true.
 
 ## What we are building
-A claims desk for Neha Bansal's Commercial Finance team. Every week they decide which stockist expiry,
-breakage and short-supply claims get a credit note. Today two people handle ~4,000 lines a year and do not
-check claims against billing, so duplicates, out-of-window claims and over-quantity claims get credited
-(last 4 quarters: ₹0.60 cr paid against hard rules, ₹1.68 cr that should have reached a person). The tool
-checks each claim against the returns policy and our sales, recommends approve / reject / needs a person,
-and shows the file, row and clause behind every fact. A person decides; nothing is written to SAP.
+One system, four desks, each for a named user with a weekly decision. The first and main one is the claims desk
+for Neha Bansal's Commercial Finance team. Every week they decide which stockist expiry, breakage and short-supply
+claims get a credit note. Today two people handle ~4,000 lines a year and do not check claims against billing, so
+duplicates, out-of-window claims and over-quantity claims get credited (last 4 quarters, through the claims graph:
+217 claims, ₹0.59 cr paid against hard rules, and a further ₹1.09 cr that should have reached a person). The tool
+checks each claim against the returns policy and our sales, recommends approve / reject / needs a person, and shows
+the file, row and clause behind every fact. A person decides; nothing is written to SAP. The other desks: Stock
+(Kavita Rao, the RDMs, Pradip at Hooghly), Schemes (Arjun Sethi) and Money (Rohan Mehta, the CFO).
 
 ## Architecture
 Claims graph (`agent/graph.py`), all plain code:
@@ -39,16 +41,18 @@ START -> triage --(Approve, every check passed)--> record -> END
 ```
 Network review graph (`agent/network_graph.py`), all plain code, run once per snapshot date and kept in memory:
 ```
-START -> load --Send, one per C&F--> cnf_review (shelf-life bands, cover, FEFO, pick list) --              \-> allocation (FY25 shares vs last 6 months of orders) ---------------------> summary -> END
-              \-> schemes (free goods vs cap, expiry by scheme origin and shelf life, cover)--/
+START -> load --Send, one per C&F--> cnf_review (shelf-life bands, cover, FEFO, pick list) -----------+
+              \-> allocation (FY25 shares vs last 6 months of orders) ------------------------------+-> summary -> END
+              \-> schemes (free goods vs cap, expiry by scheme origin and shelf life, cover) --------+
 ```
 Stock actions (early warning, return, pick) go through the same review graph as claims, with their own
 decisions and their own log, ("stock_audit",). `agent/money.py` runs a month of claims through the claims graph
 (batch mode) and builds the annual pools from the network review.
 
-Checkpointer (SqliteSaver) keeps paused reviews across requests and restarts; a LangGraph Store keeps the
-audit log ("audit",) and the open queue ("pending",). Locally both live in store/reviews.sqlite (git-ignored;
-REVIEW_DB moves it). On Vercel the disk is temporary, so deploy needs a hosted Postgres (PostgresSaver/Store).
+A checkpointer keeps paused reviews across requests and restarts; a LangGraph Store keeps the audit log
+("audit",) and the open queue ("pending",). Locally both live in store/reviews.sqlite (SqliteSaver; git-ignored;
+REVIEW_DB moves it). On Vercel the disk is temporary, so with DATABASE_URL set they use PostgresSaver and
+PostgresStore on Neon. The claims queue drops anything already in ("audit",).
 - `agent/data.py`  loads and cleans the CSVs once (cleaning log at /api/cleaning-log); every row keeps `_row`.
 - `agent/rules.py` the rules as plain functions; numbers come from `config.py`.
 - `agent/email_reader.py` the form the model fills in, the model call, and the code that checks the form:
@@ -94,7 +98,8 @@ uv pip install --python .venv/Scripts/python.exe -r requirements.txt uvicorn pyt
 safe miss / wrong) and writes results.md; `tests/test_check_set.py` fails the build on any wrong answer.
 Run both after every change.
 
-## Current task
-Four desks and the real-messages inbox on one system: Claims, Stock (Kavita, the RDMs, Hooghly), Schemes (Arjun, the CFO) and Money
-(the CFO). Client answers of 25 Nov applied. Next: research the laws the documents cite, then the discovery
-note, architecture note and deck. Deployed at https://pfizer-claims-desk.vercel.app (Neon Postgres for reviews).
+## Current state
+Four desks and the real-messages inbox on one system: Claims, Stock (Kavita, the RDMs, Hooghly), Schemes (Arjun,
+the CFO) and Money (the CFO). Client answers of 25 Nov applied; laws researched; the discovery note, architecture
+note and deck are written. Deployed at https://pfizer-claims-desk.vercel.app (Neon Postgres for reviews). Pushing
+to main deploys, so a change goes live only after the tests and the check set pass.
