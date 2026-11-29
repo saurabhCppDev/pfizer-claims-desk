@@ -333,6 +333,14 @@ def pending(g=None, stock=False) -> list[dict]:
     return [i.value for i in g.store.search(("stock_pending",) if stock else ("pending",), limit=1000)]
 
 
+def decided_refs(source: str = "register") -> set[str]:
+    """Refs that already have a final decision, so a work queue can drop them. A hold or a question to the
+    stockist writes no audit record, so those items stay open."""
+    g = graph()
+    return {i.value["ref"] for i in g.store.search(("audit",), limit=5000)
+            if i.value.get("source") == source and i.value.get("ref")}
+
+
 def stock_audit(g=None) -> list[dict]:
     g = g or graph()
     return sorted((i.value for i in g.store.search(("stock_audit",), limit=5000)), key=lambda r: r["decided_at"], reverse=True)

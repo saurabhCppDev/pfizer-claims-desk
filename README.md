@@ -21,7 +21,8 @@ One LangGraph system, four desks, each for a named user with a weekly decision, 
 Also: one page per stockist (`#stockist/STK0007`: orders cut and where that stock is, cover, claims, short-dated
 dispatches); every dispatch below 60% shelf life on the C&F page (flagged, not blocked); and each pending claim's age
 against the 30 days of §5.6, with "Over 30 days" and "Credit now" (past 30 days, every check passed) filters on
-the queue. Each C&F page also shows what its claim remarks evidence (a lookup table on the ten phrases) and what each
+the queue. A claim leaves the queue once its decision is recorded; the register row itself stays `Pending`, because
+nothing writes to SAP. Each C&F page also shows what its claim remarks evidence (a lookup table on the ten phrases) and what each
 monthly destruction certificate must list; the Money desk adds the inputs for the returns provision; the allocation
 page adds the scheme overlay per SKU and C&F from the last four quarter-ends; each stockist page says per SKU what the
 stockist can be told, with a draft.
@@ -62,7 +63,7 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | Route | What it returns |
 |---|---|
 | `GET /api/health` | ok, whether the model key is set, rows loaded |
-| `GET /api/claims?status=Pending` | the claims queue, newest first; `with_outcome=true` adds each claim's verdict, first reason and `late_transit_only` (a reject that is only a late breakage or short-supply claim) |
+| `GET /api/claims?status=Pending` | the claims queue, newest first, without claims that already have a final decision; `with_outcome=true` adds each claim's verdict, first reason and `late_transit_only` (a reject that is only a late breakage or short-supply claim) |
 | `GET /api/claims/{claim_no}` | recommendation, each check with its clause and evidence rows; 404 if not found |
 | `GET /api/emails` | the claims mailbox extract |
 | `GET /api/emails/{email_id}` | one inbox email: lines checked, flags, draft reply |

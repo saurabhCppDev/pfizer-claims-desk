@@ -86,6 +86,13 @@ def list_claims(status: str | None = None, limit: int = 200, with_outcome: bool 
     """The claims queue, newest first. status=Pending gives the work list. with_outcome adds the tool's verdict
     and first reason to each row (at most 500 rows, so it stays quick)."""
     rows = D.list_claims(status=status, limit=min(limit, 1000))
+    if status and status.lower() == "pending":
+        try:
+            decided = review.decided_refs()
+        except Exception:
+            obs.log("pending_filter_failed", level="warning", exc_info=True)
+            decided = set()
+        rows = [r for r in rows if r["claim_no"] not in decided]
     if with_outcome:
         rows = rows[:500]
         v = queue.claim_verdicts([r["claim_no"] for r in rows])

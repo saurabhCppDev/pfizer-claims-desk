@@ -484,9 +484,9 @@ function pick(form, d) {
 }
 
 async function refreshAfterDecision() {
-  state.data.reviews = null; state.data.decisions = null; state.data.actions = null;
-  await load("reviews", true);
-  if (["reviews", "decisions", "actions"].includes(state.view)) renderList();
+  state.data.reviews = null; state.data.decisions = null; state.data.actions = null; state.data.pending = null;
+  await Promise.all([load("reviews", true), load("pending", true)]);
+  if (["reviews", "decisions", "actions", "pending"].includes(state.view)) renderList();
   loadHealth();
 }
 

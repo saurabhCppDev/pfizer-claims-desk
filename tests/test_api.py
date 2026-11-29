@@ -61,6 +61,21 @@ def test_review_routes(monkeypatch):
     assert client.post("/api/reviews", json={"claim_no": "CLM-0000-00000"}).status_code == 404
 
 
+def test_a_decided_claim_leaves_the_pending_queue(monkeypatch):
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.store.memory import InMemoryStore
+    from agent import review as V
+    monkeypatch.setattr(V, "_GRAPH", V.build(InMemorySaver(), InMemoryStore()))
+    before = {r["claim_no"] for r in client.get("/api/claims", params={"status": "Pending", "limit": 1000}).json()}
+    assert "CLM-2609-03036" in before
+    s = client.post("/api/reviews", json={"claim_no": "CLM-2609-03036"}).json()
+    assert s["state"] == "awaiting_review"
+    d = client.post("/api/reviews/decision", json={"thread_id": s["thread_id"], "decision": "reject", "reviewer": "A. Kumar"}).json()
+    assert d["state"] == "decided"
+    after = {r["claim_no"] for r in client.get("/api/claims", params={"status": "Pending", "limit": 1000}).json()}
+    assert "CLM-2609-03036" not in after and len(after) == len(before) - 1
+
+
 def test_queue_rows_carry_the_tools_verdict_without_flooding_the_logs():
     from agent import obs
     rows = client.get("/api/claims", params={"status": "Pending", "limit": 20, "with_outcome": True},
