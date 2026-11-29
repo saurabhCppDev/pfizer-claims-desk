@@ -1,5 +1,7 @@
 # Project Sankalp pilot: channel desk
 
+**Live:** https://pfizer-claims-desk.vercel.app · **Repo:** https://github.com/saurabhCppDev/pfizer-claims-desk
+
 One LangGraph system, four desks, each for a named user with a weekly decision, and an inbox of the real messages:
 
 - **Claims** (Neha Bansal's Commercial Finance team): checks each stockist claim against the returns policy
