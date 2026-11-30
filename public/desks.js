@@ -275,7 +275,8 @@ async function openStockDecisions() {
   const recs = body.records;
   detail(`<div class="pane">${back()}<div class="head"><div><h1 class="text">Stock decisions</h1><div class="meta">Every early-warning, return and pick decision, with who made it and why</div></div></div>`
     + (recs.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Item</th><th>Tool</th><th>Decision</th><th>By</th><th>Next step</th></tr></thead><tbody>${recs.map((r) =>
-      `<tr><td class="num">${esc(r.decided_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${esc(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? ' <span class="tag assumed">override</span>' : ""}</td><td>${esc(r.reviewer)}</td><td>${esc(r.action)}</td></tr>`).join("")}</tbody></table></div>`
+      `<tr><td class="num">${esc(r.decided_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${esc(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? ' <span class="tag assumed">override</span>' : ""}${r.reopened_by ? ' <span class="tag assumed">reopened</span>' : ""}</td>`
+      + `<td>${esc(r.reviewer)}${r.reopened_by ? `<div class="muted small">reopened by ${esc(r.reopened_by)}, ${esc(r.reopened_at)}: ${esc(r.reopen_reason)}</div>` : ""}</td><td>${esc(r.reopened_by ? r.undo : r.action)}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">${icon("list")}<h2>No stock decisions yet</h2><p>Open any early-warning batch, return or pick and decide it.</p></div>`)
     + footer(body) + `</div>`);
 }

@@ -2,9 +2,12 @@
 the network review proposes (an early-warning batch, a return to the CDC, an oldest-batch pick at Hooghly).
 
     START -> triage --(rules say Approve, nothing for a person)--> record -> END
-                    --(otherwise)--> human (interrupt: wait for a reviewer)
+                    --(otherwise, or reopened)--> human (interrupt: wait for a reviewer)
                                        -> validate --(missing reason / hold / ask stockist)--> human
                                                    --(approve / reject)--> record -> END
+
+A decision made by mistake is reopened, never erased: reopen() moves it to the reopened log with who reopened it,
+when and why, and runs the thread again from triage, which then always sends it to a person.
 
 Why a checkpointer: the pause can last days, and the answer comes in a later request, maybe on another server.
 The graph's state is saved by thread (one thread per claim), so the review resumes exactly where it stopped.
@@ -50,8 +53,9 @@ class ReviewState(TypedDict, total=False):
     package: dict                                   # the claim, the tool's recommendation, every check
     answer: dict                                    # what the reviewer sent
     error: str | None
-    history: Annotated[list[dict], operator.add]    # holds and questions to the stockist, oldest first
-    record: dict
+    history: Annotated[list[dict], operator.add]    # holds, questions to the stockist and reopenings, oldest first
+    record: dict | None
+    reopened: dict | None                           # the latest reopening: who, when, why
 
 
 def _now():
@@ -87,7 +91,8 @@ def _summary(state: ReviewState) -> dict:
 # ---------- nodes
 def triage(state: ReviewState, *, store: BaseStore) -> Command:
     p = state["package"]
-    needs_person = _kind(p) in STOCK_DECISIONS or any(c["status"] != R.PASS for c in p.get("checks", []))
+    needs_person = (bool(state.get("reopened")) or _kind(p) in STOCK_DECISIONS
+                    or any(c["status"] != R.PASS for c in p.get("checks", [])))
     if p["decision"]["outcome"] == "Approve" and not needs_person:
         auto = {"decision": "approve", "reviewer": "Rules (straight through)",
                 "reason": "Every check passed; no value limit applies (Neha Bansal, 20 Nov)."}
@@ -357,6 +362,48 @@ def decide(thread_id: str, answer: dict, g=None) -> dict:
         return _status_after(thread_id, out, g)
 
 
+def _undo(rec: dict) -> str:
+    """What may already have happened outside the tool on the reopened decision, and how to take it back."""
+    if rec.get("source") == "stock":
+        return "Tell the RDM and the C&F the decision is reopened before they act on it."
+    if rec["decision"] == "Approve" and rec.get("approved_inr"):
+        return "If the credit note was already raised in SAP, reverse it against the stockist's outstanding balance (§3.3)."
+    if rec["decision"] == "Reject":
+        return "If the reply was already sent, tell the stockist the claim is being looked at again."
+    return ""
+
+
+def reopen(thread_id: str, reviewer: str, reason: str, g=None) -> dict:
+    """Reopen a decision made by mistake. Nothing is erased: the decision moves from the audit log to the reopened
+    log, with who reopened it, when and why, and the item goes back to a person, who decides it again."""
+    g = g or graph()
+    who, why = (reviewer or "").strip(), (reason or "").strip()
+    with _LOCK:
+        current = status(thread_id, g)
+        if current["state"] != "decided":
+            return current | {"error": "Only a decided item can be reopened."}
+        if not who:
+            return current | {"error": "Say who is reopening it: every change carries a name."}
+        if len(why) < MIN_REASON:
+            return current | {"error": f"A reason of at least {MIN_REASON} characters is needed to reopen a decision."}
+        rec, at = current["record"], _now()
+        stock = rec.get("source") == "stock"
+        g.store.put(("stock_reopened",) if stock else ("reopened",), f"{thread_id}@{time.time():.3f}",
+                    rec | {"reopened_by": who, "reopened_at": at, "reopen_reason": why, "undo": _undo(rec)})
+        g.store.delete(("stock_audit",) if stock else ("audit",), thread_id)
+        note = {"decision": f"Reopened (was {rec['decision']})", "reviewer": who, "reason": why, "at": at}
+        out = g.invoke({"record": None, "answer": None, "error": None, "reopened": note, "history": [note]},
+                       obs.run_config("review_reopen", configurable={"thread_id": thread_id}, thread_id=thread_id),
+                       durability="exit")
+        obs.log("decision_reopened", thread_id=thread_id, was=rec["decision"], reviewer=who)
+        return _status_after(thread_id, out, g)
+
+
+def reopened(g=None, stock=False) -> list[dict]:
+    g = g or graph()
+    return [i.value for i in g.store.search(("stock_reopened",) if stock else ("reopened",), limit=5000)]
+
+
 def pending(g=None, stock=False) -> list[dict]:
     g = g or graph()
     return [i.value for i in g.store.search(("stock_pending",) if stock else ("pending",), limit=1000)]
@@ -371,8 +418,10 @@ def decided_refs(source: str = "register") -> set[str]:
 
 
 def stock_audit(g=None) -> list[dict]:
+    """Every stock decision, the reopened ones included and marked as such."""
     g = g or graph()
-    return sorted((i.value for i in g.store.search(("stock_audit",), limit=5000)), key=lambda r: r["decided_at"], reverse=True)
+    rows = [i.value for i in g.store.search(("stock_audit",), limit=5000)] + reopened(g, stock=True)
+    return sorted(rows, key=lambda r: r["decided_at"], reverse=True)
 
 
 def package_for_stock(kind: str, cnf_code: str, sku_code: str, batch_no: str = "", as_of: str | None = None) -> dict | None:
@@ -428,11 +477,13 @@ def package_for_stock(kind: str, cnf_code: str, sku_code: str, batch_no: str = "
 
 
 def audit(g=None) -> dict:
+    """Every decision standing, with totals, and every decision reopened (marked; it no longer counts in the totals)."""
     g = g or graph()
     rows = sorted((i.value for i in g.store.search(("audit",), limit=5000)), key=lambda r: r["decided_at"], reverse=True)
-    t = {"decisions": len(rows), "overrides": sum(r["override"] for r in rows),
+    gone = sorted(reopened(g), key=lambda r: r["reopened_at"], reverse=True)
+    t = {"decisions": len(rows), "reopened": len(gone), "overrides": sum(r["override"] for r in rows),
          "agreed_with_tool": sum((r["decision"] == "Approve") == (r["recommendation"] == "Approve") for r in rows),
          "approved_inr": round(sum(r.get("approved_inr", 0) for r in rows), 2),
          "blocked_inr": round(sum(r.get("blocked_inr", 0) for r in rows), 2),
          "to_reverse_inr": round(sum(r.get("to_reverse_inr", 0) for r in rows), 2)}
-    return {"totals": t, "records": rows}
+    return {"totals": t, "records": rows, "reopened": gone}

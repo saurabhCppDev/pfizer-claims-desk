@@ -76,6 +76,24 @@ def test_a_decided_claim_leaves_the_pending_queue(monkeypatch):
     assert "CLM-2609-03036" not in after and len(after) == len(before) - 1
 
 
+def test_a_reopened_claim_returns_to_the_queue_and_stays_in_the_audit_csv(monkeypatch):
+    from langgraph.checkpoint.memory import InMemorySaver
+    from langgraph.store.memory import InMemoryStore
+    from agent import review as V
+    monkeypatch.setattr(V, "_GRAPH", V.build(InMemorySaver(), InMemoryStore()))
+    s = client.post("/api/reviews", json={"claim_no": "CLM-2609-03036"}).json()
+    client.post("/api/reviews/decision", json={"thread_id": s["thread_id"], "decision": "reject", "reviewer": "A. Kumar"})
+    r = client.post("/api/reviews/reopen", json={"thread_id": s["thread_id"], "reviewer": "Neha Bansal",
+                                                 "reason": "Rejected the wrong claim."}).json()
+    assert r["state"] == "awaiting_review"
+    queue = {x["claim_no"] for x in client.get("/api/claims", params={"status": "Pending", "limit": 1000}).json()}
+    assert "CLM-2609-03036" in queue
+    import csv, io
+    rows = list(csv.DictReader(io.StringIO(client.get("/api/audit.csv").text)))
+    assert [(x["status"], x["decision"], x["reopened_by"], x["reopen_reason"]) for x in rows] == \
+        [("reopened", "Reject", "Neha Bansal", "Rejected the wrong claim.")]
+
+
 def test_queue_rows_carry_the_tools_verdict_without_flooding_the_logs():
     from agent import obs
     rows = client.get("/api/claims", params={"status": "Pending", "limit": 20, "with_outcome": True},

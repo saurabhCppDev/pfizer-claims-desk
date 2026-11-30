@@ -36,9 +36,11 @@ START -> read (model, cached) -> verify (code: identifiers in the text and the d
 Review graph (`agent/review.py`): a named person decides anything the rules don't pass straight through.
 ```
 START -> triage --(Approve, every check passed)--> record -> END
-                --(otherwise)--> human (interrupt) -> validate --(no name / no reason / hold / ask stockist)--> human
+                --(otherwise, or reopened)--> human (interrupt) -> validate --(no name / no reason / hold / ask stockist)--> human
                                                              --(approve / reject)--> record -> END
 ```
+A decision made by mistake is reopened (`review.reopen`, a name and a reason): it moves from ("audit",) to
+("reopened",) (stock: ("stock_reopened",)), never deleted, and the thread runs again from triage to a person.
 Network review graph (`agent/network_graph.py`), all plain code, run once per snapshot date and kept in memory:
 ```
 START -> load --Send, one per C&F--> cnf_review (shelf-life bands, cover, FEFO, pick list) -----------+

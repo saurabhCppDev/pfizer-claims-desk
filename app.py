@@ -209,6 +209,12 @@ class Decision(BaseModel):
     reason: str = ""
 
 
+class Reopen(BaseModel):
+    thread_id: str
+    reviewer: str = ""
+    reason: str = ""
+
+
 @app.post("/api/reviews")
 def open_review(r: OpenReview):
     """Open (or show) the review for one claim. Straight-through claims are recorded at once; others wait."""
@@ -242,6 +248,13 @@ def review_decision(d: Decision):
     return answer(review.decide(d.thread_id, d.model_dump(exclude={"thread_id"})))
 
 
+@app.post("/api/reviews/reopen")
+def review_reopen(r: Reopen):
+    """Reopen a decision made by mistake: it moves to the reopened log with a name and a reason, and the item goes
+    back to a person. Nothing is erased."""
+    return answer(review.reopen(r.thread_id, r.reviewer, r.reason))
+
+
 @app.get("/api/audit")
 def audit_log():
     return answer(review.audit())
@@ -250,16 +263,19 @@ def audit_log():
 AUDIT_COLUMNS = ["decided_at", "ref", "source", "stockist_code", "sku_code", "batch_no", "qty", "claim_value",
                  "register_status", "recommendation", "decision", "override", "reviewer", "reason", "action",
                  "approved_inr", "blocked_inr", "to_reverse_inr", "failed_checks", "clauses", "evidence",
-                 "code_version", "model", "prompt_version", "rules_version", "data_version", "request_id"]
+                 "code_version", "model", "prompt_version", "rules_version", "data_version", "request_id",
+                 "status", "reopened_at", "reopened_by", "reopen_reason", "undo"]
 
 
 @app.get("/api/audit.csv")
 def audit_csv():
-    """Every decision with its checks, clauses, evidence rows and the versions that produced it."""
+    """Every decision with its checks, clauses, evidence rows and the versions that produced it; a reopened one stays,
+    marked 'reopened' with who reopened it, when and why."""
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=AUDIT_COLUMNS, extrasaction="ignore")
     w.writeheader()
-    for r in review.audit()["records"]:
+    log = review.audit()
+    for r in [x | {"status": "decided"} for x in log["records"]] + [x | {"status": "reopened"} for x in log["reopened"]]:
         v = r.get("versions") or {}
         row = r | {"code_version": v.get("code"), "model": v.get("model"), "prompt_version": v.get("prompt"),
                    "rules_version": v.get("rules"), "data_version": v.get("data")}

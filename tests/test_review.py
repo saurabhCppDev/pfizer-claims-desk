@@ -72,6 +72,39 @@ def test_decided_claim_is_not_reopened(g):
     assert "not waiting" in V.decide(tid, {"decision": "approve", "reviewer": "B"}, g)["error"]
 
 
+def test_reopening_needs_a_decided_item_a_name_and_a_reason(g):
+    tid = open_review(g, "CLM-2510-00923")["thread_id"]
+    assert "Only a decided item" in V.reopen(tid, "Neha Bansal", "Approved the wrong claim.", g)["error"]
+    V.decide(tid, {"decision": "reject", "reviewer": "A. Kumar"}, g)
+    assert "who is reopening" in V.reopen(tid, "", "Approved the wrong claim.", g)["error"]
+    assert "at least" in V.reopen(tid, "Neha Bansal", "oops", g)["error"]
+    assert V.audit(g)["totals"]["decisions"] == 1 and V.audit(g)["reopened"] == []
+
+
+def test_a_reopened_decision_stays_in_the_log_and_the_claim_goes_to_a_person(g):
+    tid = open_review(g, "CLM-2609-01581")["thread_id"]               # pending, passed every check: approved straight through
+    s = V.reopen(tid, "Neha Bansal", "Approved the wrong claim by mistake.", g)
+    assert s["state"] == "awaiting_review"                             # not approved straight through again
+    assert [h["decision"] for h in s["prompt"]["history"]] == ["Reopened (was Approve)"]
+    assert [p["ref"] for p in V.pending(g)] == ["CLM-2609-01581"]
+    assert [i.key for i in g.store.search(("audit",))] == []           # so the claim is back in the Pending queue
+    log = V.audit(g)
+    assert log["totals"]["decisions"] == 0 and log["totals"]["reopened"] == 1
+    was = log["reopened"][0]
+    assert was["decision"] == "Approve" and was["reviewer"] == "Rules (straight through)"
+    assert was["reopened_by"] == "Neha Bansal" and "§3.3" in was["undo"]
+
+
+def test_a_reopened_claim_is_decided_again_with_the_reopening_in_its_history(g):
+    tid = open_review(g, "CLM-2609-01581")["thread_id"]
+    V.reopen(tid, "Neha Bansal", "Approved the wrong claim by mistake.", g)
+    s = V.decide(tid, {"decision": "reject", "reviewer": "Neha Bansal", "reason": "Wrong stockist on the claim form."}, g)
+    assert s["state"] == "decided" and s["record"]["decision"] == "Reject"
+    assert s["record"]["history"][0]["decision"] == "Reopened (was Approve)"
+    t = V.audit(g)["totals"]
+    assert t["decisions"] == 1 and t["reopened"] == 1 and t["approved_inr"] == 0
+
+
 def test_paused_review_survives_a_restart(tmp_path):
     db = tmp_path / "reviews.sqlite"
 

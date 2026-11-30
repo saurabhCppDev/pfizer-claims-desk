@@ -397,12 +397,15 @@ async function openDecisions() {
   const tile = (label, value, hint, ic) => `<div class="card kpi"><div class="label">${icon(ic)}${label}</div><div class="value">${value}</div><div class="hint">${hint}</div></div>`;
   detail(`<div class="pane">${back()}<div class="head"><div><h1 class="text">Decisions</h1><div class="meta">Every decision with its checks, clauses, evidence rows and versions</div></div>`
     + `<div class="right"><a class="btn sm" href="/api/audit.csv">${icon("download")}Audit log (CSV)</a></div></div>`
-    + `<div class="kpis">${tile("Decisions", t.decisions, `${t.agreed_with_tool} agreed with the tool · ${t.overrides} overrides`, "list")}`
+    + `<div class="kpis">${tile("Decisions", t.decisions, `${t.agreed_with_tool} agreed with the tool · ${t.overrides} overrides${t.reopened ? ` · ${t.reopened} reopened` : ""}`, "list")}`
     + tile("To credit", inr(t.approved_inr), "approved", "approve") + tile("Not paid", inr(t.blocked_inr), "new claims rejected", "reject")
     + tile("To reverse", inr(t.to_reverse_inr), "already credited, rejected (§3.3)", "escalate") + `</div>`
     + (body.records.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Claim</th><th>Tool</th><th>Decision</th><th>By</th><th>Action</th></tr></thead><tbody>${body.records.map((r) =>
       `<tr><td class="num">${esc(r.decided_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${badge(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? ' <span class="tag assumed">override</span>' : ""}</td><td>${esc(r.reviewer)}</td><td>${esc(r.action)}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">${icon("list")}<h2>No decisions yet</h2><p>Open a review from any claim to record one.</p></div>`)
+    + ((body.reopened || []).length ? `<div class="section-title">${icon("back")}Reopened · no longer counted above, kept for the record</div>`
+      + `<div class="table-wrap"><table class="grid"><thead><tr><th>Reopened</th><th>Claim</th><th>Was</th><th>Reopened by</th><th>Why</th><th>If it was acted on</th></tr></thead><tbody>${body.reopened.map((r) =>
+        `<tr><td class="num">${esc(r.reopened_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${esc(r.decision)} <span class="muted small">by ${esc(r.reviewer)}, ${esc(r.decided_at)}</span></td><td>${esc(r.reopened_by)}</td><td>${esc(r.reopen_reason)}</td><td class="small">${esc(r.undo)}</td></tr>`).join("")}</tbody></table></div>` : "")
     + footer(body) + `</div>`);
 }
 
@@ -445,12 +448,16 @@ async function mountReview(el, target, threadId, recommendation) {
 
 function renderReview(el, s, recommendation) {
   el.dataset.recommendation = recommendation || "";
+  el._state = s;
   if (s.state === "decided") {
     const r = s.record, ok = r.source === "stock" ? !/Don't|Could not/.test(r.decision) : r.decision === "Approve";
     const money = r.to_reverse_inr ? `To reverse ${inr(r.to_reverse_inr)}` : r.blocked_inr ? `Not paid ${inr(r.blocked_inr)}` : r.approved_inr ? `To credit ${inr(r.approved_inr)}` : "";
+    const before = (r.history || []).filter((h) => /^Reopened/.test(h.decision)).map((h) => `${esc(h.at)} · ${esc(h.decision)} by ${esc(h.reviewer)}: ${esc(h.reason)}`);
     el.innerHTML = `<div class="inner"><span class="badge ${ok ? "ok-c" : "bad-c"}">${icon(ok ? "approve" : "reject")}Decided: ${esc(r.decision)}</span>`
       + `<span>${esc(r.reviewer)} · ${esc(r.decided_at)} · tool said ${esc(r.recommendation)}${r.override ? " · <b>override</b>" : ""}</span>`
-      + `<span class="muted" style="flex-basis:100%">${esc(r.action)} ${esc(money)}${r.reason ? ` · Reason: ${esc(r.reason)}` : ""}</span></div>`;
+      + `<button class="btn sm" type="button" data-reopen="${esc(s.thread_id)}" style="margin-left:auto" title="Made by mistake? Reopen it with your name and a reason. This decision stays in the log.">${icon("back")}Reopen</button>`
+      + `<span class="muted" style="flex-basis:100%">${esc(r.action)} ${esc(money)}${r.reason ? ` · Reason: ${esc(r.reason)}` : ""}</span>`
+      + (before.length ? `<div class="history">${before.join("<br>")}</div>` : "") + `</div>`;
     return;
   }
   if (s.state !== "awaiting_review") {
@@ -471,6 +478,14 @@ function renderReview(el, s, recommendation) {
     + `<div class="field"><label for="rv-name-${esc(s.thread_id)}">Your name</label><input id="rv-name-${esc(s.thread_id)}" name="reviewer" value="${esc(who)}" autocomplete="name"></div>`
     + `<div class="field grow"><label for="rv-reason-${esc(s.thread_id)}">Reason <span class="muted">· needed to go against the tool, to hold, or to ask</span></label><textarea id="rv-reason-${esc(s.thread_id)}" name="reason" rows="1"></textarea></div>`
     + `<button class="btn primary" type="submit">Submit</button></form>`;
+}
+
+function reopenForm(threadId) {
+  const who = store.get("reviewer") || "";
+  return `<form class="inner reopen" data-thread="${esc(threadId)}">`
+    + `<div class="field"><label for="ro-name">Your name</label><input id="ro-name" name="reviewer" value="${esc(who)}" autocomplete="name"></div>`
+    + `<div class="field grow"><label for="ro-reason">Why reopen it <span class="muted">· at least 10 characters · the first decision stays in the log</span></label><textarea id="ro-reason" name="reason" rows="1"></textarea></div>`
+    + `<button class="btn primary" type="submit">${icon("back")}Reopen</button><button class="btn" type="button" data-reopen-cancel>Cancel</button></form>`;
 }
 
 function pick(form, d) {
@@ -559,6 +574,10 @@ document.addEventListener("click", async (e) => {
     return;
   }
   const seg = t.closest(".seg button"); if (seg) return pick(seg.closest("form"), seg.dataset.d);
+  const ro = t.closest("[data-reopen]");
+  if (ro) { const slot = ro.closest(".actionbar, .review"); slot.innerHTML = reopenForm(ro.dataset.reopen); $("textarea", slot).focus(); return; }
+  const roc = t.closest("[data-reopen-cancel]");
+  if (roc) { const slot = roc.closest(".actionbar, .review"); return renderReview(slot, slot._state, slot.dataset.recommendation); }
   const open = t.closest("[data-open-review]");
   if (open) {
     const slot = open.closest(".actionbar, .review");
@@ -599,6 +618,20 @@ document.addEventListener("submit", async (e) => {
     if (!body.body.trim()) { $("#p-body").focus(); return toast("Paste the email text first."); }
     state.lastPasted = body;
     return go("#pasted");
+  }
+  if (form.classList.contains("reopen")) {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const reviewer = String(fd.get("reviewer") || "").trim();
+    store.set("reviewer", reviewer);
+    const slot = form.closest(".actionbar, .review"), btn = $('button[type="submit"]', form);
+    btn.disabled = true;
+    const { body } = await post("/api/reviews/reopen", { thread_id: form.dataset.thread, reviewer, reason: String(fd.get("reason") || "") });
+    if (body.error || body.state !== "awaiting_review") { toast(esc(body.error || "Couldn't reopen it.")); btn.disabled = false; return; }
+    renderReview(slot, body, slot.dataset.recommendation);
+    toast(`${icon("back")}Reopened: back with a person. The first decision stays in the log.`);
+    refreshAfterDecision();
+    return;
   }
   if (form.classList.contains("decide")) {
     e.preventDefault();

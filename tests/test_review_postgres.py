@@ -26,3 +26,10 @@ def test_review_pauses_survives_a_new_instance_and_is_recorded():
     s = V.decide(s["thread_id"], {"decision": "reject", "reviewer": "CI"}, fresh())
     assert s["state"] == "decided" and s["record"]["to_reverse_inr"] > 0
     assert any(r["thread_id"] == s["thread_id"] for r in V.audit(fresh())["records"])
+    s = V.reopen(s["thread_id"], "CI", "checking a reopening is saved", fresh())       # a mistake: reopen it
+    assert s["state"] == "awaiting_review"
+    log = V.audit(fresh())
+    assert not any(r["thread_id"] == s["thread_id"] for r in log["records"])
+    assert any(r["thread_id"] == s["thread_id"] and r["reopened_by"] == "CI" for r in log["reopened"])
+    s = V.decide(s["thread_id"], {"decision": "reject", "reviewer": "CI"}, fresh())
+    assert s["state"] == "decided" and s["record"]["history"][-1]["decision"] == "Reopened (was Reject)"

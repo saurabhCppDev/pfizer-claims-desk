@@ -24,7 +24,8 @@ Also: one page per stockist (`#stockist/STK0007`: orders cut and where that stoc
 dispatches); every dispatch below 60% shelf life on the C&F page (flagged, not blocked); and each pending claim's age
 against the 30 days of §5.6, with "Over 30 days" and "Credit now" (past 30 days, every check passed) filters on
 the queue. A claim leaves the queue once its decision is recorded; the register row itself stays `Pending`, because
-nothing writes to SAP. Each C&F page also shows what its claim remarks evidence (a lookup table on the ten phrases) and what each
+nothing writes to SAP. A decision made by mistake is reopened, not erased: it stays in the decision log marked
+reopened, with who, when and why, and the item comes back to the queue for a person. Each C&F page also shows what its claim remarks evidence (a lookup table on the ten phrases) and what each
 monthly destruction certificate must list; the Money desk adds the inputs for the returns provision; the allocation
 page adds the scheme overlay per SKU and C&F from the last four quarter-ends; each stockist page says per SKU what the
 stockist can be told, with a draft.
@@ -75,6 +76,7 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `GET /api/reviews` | claims waiting for a person |
 | `GET /api/reviews/status?thread_id=` | where one review stands |
 | `POST /api/reviews/decision` | a person's decision: approve, reject, hold, ask the stockist |
+| `POST /api/reviews/reopen` | reopen a decision made by mistake, with a name and a reason: it stays in the log, marked reopened, and the item goes back to a person |
 | `GET /api/audit`, `GET /api/audit.csv` | every decision with its checks, clauses and evidence rows |
 | `GET /api/logs/recent?request_id=` | this instance's recent log lines, for one request or all |
 | `GET /api/cleaning-log` | every cleaning step applied to the data |
