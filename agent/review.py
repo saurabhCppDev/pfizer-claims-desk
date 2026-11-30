@@ -8,6 +8,8 @@ the network review proposes (an early-warning batch, a return to the CDC, an old
 
 Why a checkpointer: the pause can last days, and the answer comes in a later request, maybe on another server.
 The graph's state is saved by thread (one thread per claim), so the review resumes exactly where it stopped.
+It is saved when a run stops (at the pause or at the end), not after every step (durability="exit"): a run takes
+milliseconds, and each save is a round trip to the database.
 Why a Store: decisions must outlive the thread. They are kept under ("audit",); the open queue under ("pending",).
 Nothing here writes to SAP: a decision tells Commercial Finance what to do there.
 """
@@ -15,6 +17,7 @@ import operator
 import os
 import sqlite3
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Annotated, TypedDict
@@ -234,13 +237,27 @@ def _postgres_url():
     return os.getenv("DATABASE_URL") or os.getenv("POSTGRES_URL")
 
 
+_RETURNED: dict[int, float] = {}       # connection -> when it last went back to the pool (wall clock)
+IDLE_CHECK_SECONDS = 30
+
+
 def postgres_backend(url: str):
     """Checkpointer and store on one small connection pool (Neon's pooled URL works: no prepared statements)."""
     from langgraph.checkpoint.postgres import PostgresSaver
     from langgraph.store.postgres import PostgresStore
     from psycopg.rows import dict_row
     from psycopg_pool import ConnectionPool
-    pool = ConnectionPool(url, min_size=0, max_size=4, open=True, timeout=10, check=ConnectionPool.check_connection,
+
+    def check(conn):
+        """Test a connection before use only if it sat idle: Neon drops idle connections, but testing one used a
+        moment ago costs a round trip to the database for nothing. Wall clock, so a frozen server counts as idle."""
+        if time.time() - _RETURNED.get(id(conn), 0) > IDLE_CHECK_SECONDS:
+            ConnectionPool.check_connection(conn)
+
+    def returned(conn):
+        _RETURNED[id(conn)] = time.time()
+
+    pool = ConnectionPool(url, min_size=0, max_size=4, open=True, timeout=10, check=check, reset=returned,
                           kwargs={"autocommit": True, "prepare_threshold": None, "row_factory": dict_row})
     saver, store = PostgresSaver(pool), PostgresStore(pool)
     saver.setup()
@@ -306,26 +323,38 @@ def status(thread_id: str, g=None) -> dict:
             "package": snap.values.get("package")}
 
 
+def _status_after(thread_id: str, out: dict, g) -> dict:
+    """Where the review stands, read from the run's own output instead of a second trip to the database."""
+    if out.get("record"):
+        return {"thread_id": thread_id, "state": "decided", "record": out["record"]}
+    waiting = [i.value for i in out.get("__interrupt__", [])]
+    if waiting:
+        return {"thread_id": thread_id, "state": "awaiting_review", "prompt": waiting[0], "package": out.get("package")}
+    return status(thread_id, g)
+
+
 def start(package: dict, g=None) -> dict:
     """Open a review for a claim. Starting the same claim again shows where it stands; it never re-opens a decision."""
     g = g or graph()
     tid = f"{package['source']}:{package['ref']}"
     with _LOCK:
         current = status(tid, g)
-        if current["state"] == "not_started":
-            g.invoke({"thread_id": tid, "package": package},
-                     obs.run_config("review_open", configurable={"thread_id": tid}, thread_id=tid))
-        return status(tid, g)
+        if current["state"] != "not_started":
+            return current
+        out = g.invoke({"thread_id": tid, "package": package},
+                       obs.run_config("review_open", configurable={"thread_id": tid}, thread_id=tid), durability="exit")
+        return _status_after(tid, out, g)
 
 
 def decide(thread_id: str, answer: dict, g=None) -> dict:
     g = g or graph()
     with _LOCK:
-        if status(thread_id, g)["state"] != "awaiting_review":
-            return status(thread_id, g) | {"error": "This claim is not waiting for a decision."}
-        g.invoke(Command(resume=answer), obs.run_config("review_decision", configurable={"thread_id": thread_id},
-                                                        thread_id=thread_id))
-        return status(thread_id, g)
+        current = status(thread_id, g)
+        if current["state"] != "awaiting_review":
+            return current | {"error": "This claim is not waiting for a decision."}
+        out = g.invoke(Command(resume=answer), obs.run_config("review_decision", configurable={"thread_id": thread_id},
+                                                              thread_id=thread_id), durability="exit")
+        return _status_after(thread_id, out, g)
 
 
 def pending(g=None, stock=False) -> list[dict]:
