@@ -112,7 +112,9 @@ model; if it doesn't match, the app ignores it and computes live. Rebuild it wit
 - **Health:** `/api/health` shows versions, review store, model calls today against the cap, and tracing on/off.
 - **Daily cap:** `MODEL_CALLS_PER_DAY` (default 40) real model calls per UTC day, counted in the review store.
 - **LangSmith (optional):** set `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT` in Vercel.
-  Every graph run is traced with its steps, inputs and outputs, tagged with the request id and versions.
+  Every graph run is traced with its steps, inputs and outputs, tagged with the request id and versions. A request
+  that called the model waits until its traces are sent; the rest send them in the background, so a person deciding a
+  claim doesn't wait for the upload (such a trace can arrive a little later).
   This sends claim and email text to LangChain's cloud; the extracts are fictional, production needs IT review.
 - **CI:** `.github/workflows/ci.yml` runs every test (including the review flow on a real Postgres) and the
   check set on each push. Vercel still deploys on push; check the Actions tab before trusting a deploy.

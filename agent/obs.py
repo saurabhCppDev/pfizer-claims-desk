@@ -71,7 +71,19 @@ def new_request_id(incoming: str | None = None) -> str:
     """Use the caller's id if it is a safe short token, else make one."""
     rid = incoming if incoming and re.fullmatch(r"[A-Za-z0-9_\-]{1,64}", incoming) else uuid.uuid4().hex[:12]
     REQUEST_ID.set(rid)
+    REQUEST_FLAGS.set({})
     return rid
+
+
+# What happened during this request. A dict, so a note made in the worker thread that runs the route reaches the
+# middleware that runs after it.
+REQUEST_FLAGS = contextvars.ContextVar("request_flags", default=None)
+
+
+def mark_model_call():
+    flags = REQUEST_FLAGS.get()
+    if flags is not None:
+        flags["model_call"] = True
 
 
 def recent(request_id: str | None = None, limit: int = 300) -> list[dict]:
@@ -199,8 +211,11 @@ def run_config(name: str, configurable: dict | None = None, **metadata) -> dict:
 
 
 def flush_traces():
-    """Serverless functions can freeze right after the response; send pending traces first."""
-    if not tracing_enabled():
+    """Serverless functions can freeze right after the response. A request that called the model waits until its
+    traces reach LangSmith. Any other request (plain-code graph runs: a claim, a review, a decision) lets them
+    upload in the background, so the person deciding doesn't wait 0.5 s for an upload; an upload the freeze
+    interrupts carries on with the next request."""
+    if not tracing_enabled() or not (REQUEST_FLAGS.get() or {}).get("model_call"):
         return
     try:
         from langchain_core.tracers.langchain import wait_for_all_tracers

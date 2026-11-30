@@ -17,9 +17,13 @@ def lines_for(rid, event=None):
     return [l for l in obs.recent(rid) if event is None or l["event"] == event]
 
 
-def test_request_id_is_echoed_and_ties_every_step_together():
+def test_request_id_is_echoed_and_ties_every_step_together(monkeypatch):
+    waits = []
+    monkeypatch.setattr(obs, "tracing_enabled", lambda: True)
+    monkeypatch.setattr("langchain_core.tracers.langchain.wait_for_all_tracers", lambda: waits.append(1))
     r = client.get("/api/claims/CLM-2510-00923", headers={"X-Request-ID": "test-trace-1"})
     assert r.headers["X-Request-ID"] == "test-trace-1" and r.json()["request_id"] == "test-trace-1"
+    assert waits == []                                       # plain code: the answer doesn't wait for the upload
     steps = lines_for("test-trace-1", "step")
     assert {s["step"] for s in steps} >= {"load_claim", "window", "invoice", "quantity", "repeat", "decide", "explain"}
     assert all(s["graph"] == "claims" and s["status"] == "ok" and s["ms"] >= 0 for s in steps)
@@ -101,7 +105,7 @@ def private_cache_and_store(tmp_path, monkeypatch):
     monkeypatch.setattr(review, "_GRAPH", review.build(InMemorySaver(), InMemoryStore()))
 
 
-def test_model_calls_and_cache_hits_are_logged(private_cache_and_store):
+def test_model_calls_and_cache_hits_are_logged(private_cache_and_store, monkeypatch):
     obs.new_request_id("test-model-log")
     fake = OneCallFake()
     E.read_email(D.get_email("EML-001"), llm=fake)
@@ -110,6 +114,11 @@ def test_model_calls_and_cache_hits_are_logged(private_cache_and_store):
     hit = lines_for("test-model-log", "model_cache_hit")
     assert fake.calls == 1 and len(call) == 1 and len(hit) == 1
     assert call[0]["total_tokens"] == 900 and call[0]["cost_usd"] == 0.0 and call[0]["calls_today"] == 1
+    waits = []                                               # a request that called the model waits for its traces
+    monkeypatch.setattr(obs, "tracing_enabled", lambda: True)
+    monkeypatch.setattr("langchain_core.tracers.langchain.wait_for_all_tracers", lambda: waits.append(1))
+    obs.flush_traces()
+    assert waits == [1]
 
 
 def test_daily_cap_stops_model_calls_but_not_cached_emails(private_cache_and_store, monkeypatch):

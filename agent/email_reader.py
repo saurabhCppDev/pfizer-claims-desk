@@ -136,6 +136,7 @@ def _read(text: str, prompt: str, form, version: str, ref, llm=None, max_tokens:
         return hit["reading"], {"model_calls": 0, "cached": True, "model": hit["model"], "tokens": hit.get("tokens"),
                                 "parsed_at": hit.get("parsed_at"), "prompt": version}
     calls = usage.take_model_call(reason=str(ref))
+    obs.mark_model_call()
     t0 = time.time()
     model = (llm or get_llm(max_tokens=max_tokens, timeout=120)).with_structured_output(form, include_raw=True, method=METHOD)
     try:
