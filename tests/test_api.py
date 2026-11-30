@@ -76,6 +76,23 @@ def test_a_decided_claim_leaves_the_pending_queue(monkeypatch):
     assert "CLM-2609-03036" not in after and len(after) == len(before) - 1
 
 
+def test_the_check_set_runs_on_the_live_site_without_the_model():
+    import agent.llm
+    real = agent.llm.get_llm
+    r = client.post("/api/checks/run").json()
+    assert len(r["results"]) == 25 and r["model_calls"] == 0
+    assert not [x for x in r["results"] if x["verdict"] in ("wrong", "not run")]
+    assert r["totals"]["right"] >= 23
+    assert agent.llm.get_llm is real                        # switched off only while it ran: pasted emails still work
+
+
+def test_system_lists_the_seven_extracts():
+    r = client.get("/api/system").json()
+    assert len(r["files"]) == 7 and all(f["rows"] > 0 for f in r["files"])
+    assert {f["file"] for f in r["files"]} >= {"expiry_claims.csv", "primary_sales.csv", "claim_emails.csv"}
+    assert r["cleaning_steps"] > 0
+
+
 def test_a_reopened_claim_returns_to_the_queue_and_stays_in_the_audit_csv(monkeypatch):
     from langgraph.checkpoint.memory import InMemorySaver
     from langgraph.store.memory import InMemoryStore

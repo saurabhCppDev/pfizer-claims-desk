@@ -55,20 +55,24 @@ try {
     <div class="mark" aria-hidden="true"><svg class="icon lg"><use href="#i-shield"/></svg></div>
     <div><b>Channel desk · Project Sankalp</b><span id="who">Commercial Finance · pilot on extract data</span></div>
   </div>
-  <form class="search" id="search" role="search">
+  <nav class="desks" id="desks" role="tablist" aria-label="Desks"></nav>
+  <div class="top-right">
+    <div class="chips" id="health" aria-label="System status"></div>
+    <button class="icon-btn" id="find" type="button" aria-label="Find a claim, email, stockist, C&F, SKU or month" aria-expanded="false" aria-controls="search" title="Find (/)"><svg class="icon"><use href="#i-search"/></svg></button>
+    <button class="icon-btn" id="theme" type="button" aria-label="Switch to light mode"><svg class="icon"><use href="#i-sun"/></svg></button>
+    <button class="icon-btn" id="help" type="button" aria-label="Keyboard shortcuts"><svg class="icon"><use href="#i-keys"/></svg></button>
+  </div>
+  <form class="search" id="search" role="search" hidden>
     <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-    <input id="q" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="Claim, stockist, C&F, SKU or month: CLM-2510-00923, STK0007, CF-E01" aria-label="Find a claim, email, stockist, C&F, SKU or month">
-    <kbd aria-hidden="true">/</kbd>
+    <input id="q" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="CLM-2510-00923, EML-017, STK0007, CF-E01, PFL1002, 2026-05" aria-label="Find a claim, email, stockist, C&F, SKU or month">
+    <kbd aria-hidden="true">Enter</kbd>
   </form>
-  <div class="chips" id="health" aria-label="System status"></div>
-  <button class="icon-btn" id="theme" type="button" aria-label="Switch to light mode"><svg class="icon"><use href="#i-sun"/></svg></button>
-  <button class="icon-btn" id="help" type="button" aria-label="Keyboard shortcuts"><svg class="icon"><use href="#i-keys"/></svg></button>
 </header>
 
 <div class="app">
   <aside class="queue" id="queue" aria-label="Work queues">
-    <div class="desks" id="desks" role="tablist" aria-label="Desks"></div>
     <nav class="tabs" id="tabs" role="tablist" aria-label="Queues"></nav>
+    <details class="howto" id="howto"></details>
     <div class="toolbar" id="toolbar"></div>
     <ul class="list" id="list" aria-label="Queue"></ul>
   </aside>
@@ -90,7 +94,7 @@ try {
 <dialog id="keys" aria-labelledby="keys-title">
   <h2 id="keys-title">Keyboard shortcuts</h2>
   <div class="keys">
-    <kbd>/</kbd><span>Find a claim or email</span>
+    <kbd>/</kbd><span>Find a claim, email, stockist, C&amp;F, SKU or month</span>
     <kbd>J</kbd><span>Next item in the queue</span>
     <kbd>K</kbd><span>Previous item</span>
     <kbd>1</kbd>–<kbd>4</kbd><span>The lists of the current desk</span>

@@ -13,6 +13,7 @@ import io
 import os
 import time
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -453,6 +454,35 @@ def recent_logs(request_id: str | None = None, limit: int = 300):
 @app.get("/api/cleaning-log")
 def cleaning_log():
     return D.cleaning_log()
+
+
+@lru_cache(maxsize=1)
+def _files() -> list[dict]:
+    """The seven extracts as shipped: rows (records, as pandas reads them) and size. Read only."""
+    return [{"file": f.name, "rows": len(pd.read_csv(f, dtype=str)), "kb": round(f.stat().st_size / 1024)}
+            for f in sorted(D.DATA.glob("*.csv"))]
+
+
+@app.get("/api/system")
+def system():
+    """For the How it works page: the data the tool reads and the cleaning applied to it."""
+    return answer({"files": _files(), "cleaning_steps": len(D.cleaning_log())})
+
+
+@app.post("/api/checks/run")
+def run_check_set():
+    """The check set (checks/check_set.csv: 20 records + 5 pending claims, answers worked out by hand), run on the
+    live tool. No model calls: emails come from the parse cache, and the model is switched off while it runs."""
+    import importlib.util
+    from collections import Counter
+    spec = importlib.util.spec_from_file_location("run_checks", ROOT / "checks" / "run_checks.py")
+    rc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rc)
+    t0 = time.perf_counter()
+    rows = rc.run()
+    keep = ("id", "group", "kind", "ref", "line_no", "expected_outcome", "got", "verdict", "note", "why")
+    return answer({"results": [{k: r.get(k, "") for k in keep} for r in rows], "totals": dict(Counter(r["verdict"] for r in rows)),
+                   "seconds": round(time.perf_counter() - t0, 2), "model_calls": 0})
 
 
 @app.get("/")

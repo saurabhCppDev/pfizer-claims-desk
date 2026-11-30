@@ -15,10 +15,13 @@ const ROUTE_DESK = { stock: "stock", action: "stock", "stock-warning": "stock", 
   schemes: "schemes", sku: "schemes", cover: "schemes", money: "money", month: "money", message: "messages", "messages-summary": "messages" };
 
 const BANDS = {
-  blocked: { c: "bad-c", i: "reject", label: "Blocked" }, below_60: { c: "bad-c", i: "alert", label: "Below 60%" },
-  early_warning: { c: "warn-c", i: "escalate", label: "Below 70%" }, ok: { c: "ok-c", i: "approve", label: "OK" },
+  // The percentage is shelf life LEFT: a lower number is closer to expiry, so under 60% is red and 60-70% is amber.
+  blocked: { c: "bad-c", i: "reject", label: "Under 60 days to expiry", short: "<60 days" },
+  below_60: { c: "bad-c", i: "alert", label: "Under 60% life left", short: "<60% left" },
+  early_warning: { c: "warn-c", i: "escalate", label: "Under 70% life left", short: "<70% left" },
+  ok: { c: "ok-c", i: "approve", label: "70%+ life left", short: "OK" },
 };
-const band = (b) => { const x = BANDS[b] || BANDS.ok; return `<span class="badge ${x.c}">${icon(x.i)}${x.label}</span>`; };
+const band = (b, short = false) => { const x = BANDS[b] || BANDS.ok; return `<span class="badge ${x.c}" title="${x.label}">${icon(x.i)}${short ? x.short : x.label}</span>`; };
 const pct = (v, d = 1) => (v == null ? "–" : (v * 100).toFixed(d) + "%");
 const cr = (v) => (v == null ? "–" : "₹" + (v / 1e7).toFixed(2) + " cr");
 // Lakh below a crore, crore above it: ₹57.7 lakh, ₹1.20 cr.
@@ -27,6 +30,76 @@ const money = lakh;
 const rowsOf = (ev) => (ev || []).map((e) => `${esc(e.file)} ${e.rows ? (e.rows.length > 6 ? e.rows.slice(0, 6).join(", ") + ` +${e.rows.length - 6}` : e.rows.join(", ")) : esc(e.row)}`).join(" · ");
 const kpi = (label, value, hint, ic) => `<div class="card kpi"><div class="label">${icon(ic)}${esc(label)}</div><div class="value">${value}</div><div class="hint">${hint}</div></div>`;
 const method = (text) => `<p class="method">${icon("file")}<span>${esc(text)}</span></p>`;
+
+/* ---------- "How to use this desk": who it is for, how it works, what you do. Closed until opened. */
+const HOWTO = {
+  claims: {
+    who: "For Neha Bansal's team in Commercial Finance. Each week they decide which stockist claims get a credit note.",
+    how: ["Claims come from the register and the claims mailbox. The model only reads emails into a form; it decides nothing.",
+      "Code checks every claim: the window from the claim date (§5.2), the invoice is ours (§5.3–5.4), the packs claimed so far against what we invoiced including free (§5.5), and earlier claims on the same batch.",
+      "Code recommends approve, recommend reject, or a person, and shows the file, row and clause behind every fact."],
+    do: ["Start with Pending, riskiest first, or Credit now: claims past 30 days that pass every check.",
+      "Open a claim. The panel on the right shows how it got there and what happens next.",
+      "Record approval, or Open review and decide with your name (a reason to go against the tool). Made a mistake? Reopen it. Nothing is written to SAP."],
+  },
+  stock: {
+    who: "For Kavita Rao, each RDM and Pradip at Hooghly. Each week: which batches to sell first, return or reallocate.",
+    how: ["Code reads the C&F snapshot of 30 Sep 2026 and every dispatch. The percentage on a batch is the shelf life it has left.",
+      "Green: 70% or more left. Amber: under 70% left, decide within a week. Red: under 60% left, it can't be billed without the stockist agreeing (§7.1); or under 60 days to expiry.",
+      "Code also tests FEFO month by month, finds return candidates by Kavita's rule and compares allocation shares with orders."],
+    do: ["C&Fs: open a C&F for its batches, its FEFO test and the oldest-batch pick list.",
+      "Early warning: pick your region and decide each batch: sell first, return or reallocate.",
+      "Returns and Decisions: Kavita approves returns; Hooghly confirms each pick. Every decision carries a name."],
+  },
+  schemes: {
+    who: "For Arjun Sethi and the CFO. Before each scheme: which SKUs and stockists, and what the cap exception costs.",
+    how: ["Code sets free goods against the 3% cap for each quarter (§4.4).",
+      "It splits each SKU's expiry claims into stock received on a scheme and stock received off one.",
+      "It estimates each stockist's cover from purchases, because no sell-out data exists. An estimate, labelled as one."],
+    do: ["SKUs: sorted by the expiry their scheme stock caused. Leave the worst off the next scheme.",
+      "Quarters: free goods against the cap, with the expiry each quarter's scheme stock caused.",
+      "Stockist cover: who already holds more than 2.5 months (§4.5) before the next scheme."],
+  },
+  money: {
+    who: "For Rohan Mehta, the CFO: is the money moving? Every pool with its method and owner.",
+    how: ["Every claim of the last 12 months goes through the same claims graph a reviewer uses, month by month.",
+      "The other pools (expiry above 1%, free goods above the cap, orders not filled, stock below 60%) come from the same data.",
+      "The pools overlap, so they are not added up. The deck's headline counts each rupee once."],
+    do: ["Pools: open a pool for its method, rows and owner.",
+      "Months: open a month to see every claim and what the tool would have stopped.",
+      "The CFO summary puts it on one page."],
+  },
+  messages: {
+    who: "For Commercial Operations: every email in the mailbox export and every voice note in the case pack.",
+    how: ["The model reads each message once into a form (then it is cached). It decides nothing.",
+      "Code checks every name, claim, batch and SKU it copied against the text and our data.",
+      "The desk it belongs to answers in code, with the rows behind every number. A take-back promise always goes to Arjun."],
+    do: ["Pick a message. The panel on the right shows how it was read and answered.",
+      "Check what the model read and the desk's answer.",
+      "Copy the draft reply or the note for the owner. The tool sends nothing."],
+  },
+};
+function howtoHtml(desk) {
+  const h = HOWTO[desk];
+  if (!h) return "";
+  const li = (x) => `<li>${esc(x)}</li>`;
+  return `<summary>${icon("file")}How to use the ${esc(DESKS[desk].label)} desk</summary><div class="howto-body"><p>${esc(h.who)}</p>`
+    + `<b>How it works</b><ol>${h.how.map(li).join("")}</ol><b>What you do here</b><ol>${h.do.map(li).join("")}</ol></div>`;
+}
+
+function messageSteps(r) {
+  const meta = r.meta || {}, f = r.found || {}, lines = r.lines || [], voice = r.message.channel !== "email";
+  const steps = [{ who: "model", title: voice ? "The model read the transcript" : "The model read the message",
+      body: meta.cached ? `${esc(meta.model)} · cached, 0 model calls now` : `${esc(meta.model)} · 1 model call` },
+    { who: "code", title: "Code checked the reading", body: (r.checks || []).length ? pchecks(r.checks) : "Every name, claim, batch and SKU it copied was found in the text and in our data." }];
+  (r.answers || []).forEach((a) => steps.push({ who: "code", title: a.desk === "None" ? "Nothing to decide" : `${esc(a.desk)} desk answered in code`,
+    body: `${esc(a.title)} · ${esc(a.owner)} acts on it` }));
+  if (lines.length) steps.push({ who: "code", title: `${lines.length} claim line${lines.length > 1 ? "s" : ""} through the claims graph`,
+    body: lines.map((l) => `Line ${l.line_no} ${badge(l.decision.outcome)}`).join("<br>") });
+  steps.push({ who: "person", title: f.external ? "The owner sends the reply" : "The owner gets a note", done: false,
+    body: f.external ? "The draft reply is below; the owner edits and sends it. The tool sends nothing." : "The note is below, for the colleague who acts on it." });
+  return steps;
+}
 
 /* ---------- loaders for the desk lists */
 const net = { data: null };
@@ -90,11 +163,11 @@ function deskRows(view, data) {
 function deskRowHtml(view, r) {
   if (view === "cnfs") {
     const worst = r.blocked > 0 ? "blocked" : r.below_60 > 0 ? "below_60" : r.early_warning > 0 ? "early_warning" : "ok";
-    return `<button class="row" data-href="#stock/${esc(r.cnf_code)}">${band(worst)}<span class="id">${esc(r.cnf_code)} · ${esc(r.city)}</span><span class="amt">${cr(r.stock)}</span>`
+    return `<button class="row" data-href="#stock/${esc(r.cnf_code)}">${band(worst, true)}<span class="id">${esc(r.cnf_code)} · ${esc(r.city)}</span><span class="amt">${cr(r.stock)}</span>`
       + `<span class="sub">${esc(r.region)} · below 60% ${lakh(r.below_60)} · above 2 months ${lakh(r.excess_value)} · shipped below 60% ${lakh(r.shipped_below_60)}${r.fefo_out_of_order ? ` · FEFO broken ${lakh(r.fefo_out_of_order)}` : ""}</span></button>`;
   }
   if (view === "warning") {
-    return `<button class="row" data-href="#action/early_warning/${esc(r.cnf_code)}/${esc(r.sku_code)}/${esc(r.batch_no)}">${band(r.band)}<span class="id">${esc(r.sku_code)} / ${esc(r.batch_no)}</span>`
+    return `<button class="row" data-href="#action/early_warning/${esc(r.cnf_code)}/${esc(r.sku_code)}/${esc(r.batch_no)}">${band(r.band, true)}<span class="id">${esc(r.sku_code)} / ${esc(r.batch_no)}</span>`
       + `<span class="amt">${inr0(r.value)}</span><span class="sub">${esc(r.cnf_code)} ${esc(r.city)} · RSL ${pct(r.rsl, 0)} · expires ${esc(r.expiry)} · ${num(r.qty)} packs</span></button>`;
   }
   if (view === "returns") {
@@ -146,8 +219,8 @@ async function openCnf(cnf) {
   let html = `<div class="pane">${back()}<div class="head"><div><h1>${esc(r.cnf_code)} · ${esc(r.city)}</h1>`
     + `<div class="meta">${esc(r.region)} region · stock on ${esc(r.as_of)} · ${t.batches} batches of ${t.skus} SKUs · cnf_stock_snapshot.csv</div></div>`
     + `<div class="right"><a class="btn sm" href="/api/stock.csv">${icon("download")}Batches (CSV)</a></div></div>`
-    + `<div class="kpis">${kpi("Stock", cr(t.stock), "at PTS", "db")}${kpi("Below 60% shelf life", lakh(t.below_60 + t.blocked), "can't be billed without the stockist agreeing (§7.1)", "alert")}`
-    + kpi("Below 70%", lakh(t.early_warning), "weekly early warning: decide within a week", "escalate")
+    + `<div class="kpis">${kpi("Stock", cr(t.stock), "at PTS", "db")}${kpi("Under 60% shelf life left", lakh(t.below_60 + t.blocked), "can't be billed without the stockist agreeing (§7.1)", "alert")}`
+    + kpi("Under 70% shelf life left", lakh(t.early_warning), "weekly early warning: decide within a week", "escalate")
     + kpi("Above 2 months", lakh(t.excess_value), "against normal dispatch (Sch 2 §2.2)", "list")
     + kpi("Shipped below 60%", lakh(t.shipped_below_60), `${num(r.short_dispatch.lines)} invoice lines in 12 months`, "reject") + `</div>`;
   html += `<div class="section-title">${icon("steps")}FEFO · was the oldest billable batch shipped first?</div>`
@@ -395,14 +468,15 @@ async function openMessage(id) {
   const m = r.message, rd = r.reading || {}, meta = r.meta || {}, f = r.found || {};
   const voice = m.channel !== "email";
   setTitle(m.message_id);
+  state.page = { kind: "message", r };
   const read = meta.cached ? `Read by ${esc(meta.model)} on ${esc(meta.parsed_at)} · cached, 0 model calls now · prompt ${esc(meta.prompt)}`
     : `Read by ${esc(meta.model)} · 1 model call · ${num((meta.tokens || {}).total_tokens)} tokens · ${esc(meta.seconds)} s`;
   const chip = (label, items, href) => (items && items.length ? `<span class="kv"><span>${esc(label)}</span> <b>${items.map((x) => href ? `<a class="link mono" href="${href(x)}">${esc(x)}</a>` : esc(x)).join(", ")}</b></span>` : "");
-  let html = `<div class="pane">${back()}<div class="head"><div><h1 class="text">${esc(m.subject || (voice ? `${m.channel[0].toUpperCase() + m.channel.slice(1)} from ${rd.sender_as_signed || "an unknown sender"}` : "(no subject)"))}</h1>`
+  let html = `<div class="pane has-path">${back()}<div class="head"><div><h1 class="text">${esc(m.subject || (voice ? `${m.channel[0].toUpperCase() + m.channel.slice(1)} from ${rd.sender_as_signed || "an unknown sender"}` : "(no subject)"))}</h1>`
     + `<div class="meta"><span class="mono">${esc(m.message_id)}</span> · ${esc(m.received_date)}${m.received_time ? " " + esc(m.received_time) : ""} · ${esc(m.channel)}${voice ? ` · spoken in ${esc(m.language)}, translated in the pack` : ""}`
     + `${m.from_name ? ` · from ${esc(m.from_name)}` : ""}${m.to ? ` · to ${esc(m.to)}` : ""}</div><div class="meta small">${esc(m.source)}</div></div>`
     + `<div class="right"><span class="badge neutral-c">${icon(voice ? "mic" : "mail")}${esc(String(r.kind || "").replaceAll("_", " "))}</span></div></div>`
-    + `<pre class="quote">${esc(m.body)}</pre><p class="muted small" style="margin-top:-6px">${icon("chip")} ${read}</p>`;
+    + pathHtml(messageSteps(r)) + `<pre class="quote">${esc(m.body)}</pre><p class="muted small" style="margin-top:-6px">${icon("chip")} ${read}</p>`;
   html += `<div class="section-title">${icon("search")}What the model read · code checked each value against the text and the data</div>`
     + `<div class="card" style="padding:12px 14px">${[chip("Sender", [rd.sender_as_signed || m.from_name].filter(Boolean)), chip("Role", [String(rd.sender_role || "").replace("_", " ")]),
       chip("Stockist", f.stockist ? [f.stockist] : [], (x) => `#stockist/${x}`), chip("Also about", f.stockists, (x) => `#stockist/${x}`),

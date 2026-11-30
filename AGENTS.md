@@ -77,7 +77,9 @@ PostgresStore on Neon. The claims queue drops anything already in ("audit",).
 - One small change per task. Run `pytest -q` after each change.
 - Do not add a database, a vector store, a new framework or a new folder without asking.
 - Tests never call the real model (tests/conftest.py blocks it). Use the FakeLLM in tests/test_email.py.
-- The frontend stays in `public/` as plain HTML, CSS and JavaScript.
+- The frontend stays in `public/` as plain HTML, CSS and JavaScript. Desks are in the top bar; How it works (`#how`)
+  shows public/graphs.svg, which analysis/notes_pdf.py writes from the architecture note's drawing: change the drawing
+  there, never by hand. Claim, email and message pages build their "How it got here" path from their own result.
 - Secrets live only in `.env` locally and in Vercel environment variables. Never commit them.
 - Log with `obs.log(event, **fields)`, never print. New graph nodes are wrapped with `obs.traced(graph, step, fn)`.
   Never log keys or email bodies. Every JSON answer goes out through `answer()` in app.py (adds versions).

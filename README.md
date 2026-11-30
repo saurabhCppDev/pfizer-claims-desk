@@ -20,6 +20,11 @@ One LangGraph system, four desks, each for a named user with a weekly decision, 
   claim's checks and age, a scheme for approval gets its expiry cost. A draft reply for an outside sender; a note for
   a colleague. Take-back promises go to Arjun.
 
+The desks sit in the top bar, with **How it works** beside them: the five graphs (the same drawing as the architecture
+note), the check set run on the live tool, the versions and the seven files. Every claim, email and message page shows
+**How it got here** on the right: its route through the graph, where it is now and what happens next. Each desk has a
+closed **How to use** panel, and search opens from the search button or `/`.
+
 Also: one page per stockist (`#stockist/STK0007`: orders cut and where that stock is, cover, claims, short-dated
 dispatches); every dispatch below 60% shelf life on the C&F page (flagged, not blocked); and each pending claim's age
 against the 30 days of §5.6, with "Over 30 days" and "Credit now" (past 30 days, every check passed) filters on
@@ -57,7 +62,8 @@ cache/            the model's reading of each email (so no email is paid for twi
 data/             the seven CSVs from the data pack (read only)
 messages/         real_messages.json: the 26 emails of 05_inbox_export.pdf and the 6 voice-note transcripts, as
                   received (built by checks/build_messages.py, which needs pdftotext)
-public/           the page: app.js (claims, shared), desks.js (stock, schemes, money), style.css
+public/           the page: app.js (claims, shared, How it works), desks.js (stock, schemes, money, messages), style.css,
+                  graphs.svg (drawn by analysis/notes_pdf.py, the same drawing as the architecture note)
 tests/            pytest; no API key needed
 checks/           check set: hand_check.py (independent), check_set.csv, run_checks.py, results.md
 ```
@@ -80,6 +86,8 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `GET /api/audit`, `GET /api/audit.csv` | every decision with its checks, clauses and evidence rows |
 | `GET /api/logs/recent?request_id=` | this instance's recent log lines, for one request or all |
 | `GET /api/cleaning-log` | every cleaning step applied to the data |
+| `GET /api/system` | the seven extracts with their rows, and the number of cleaning steps (How it works) |
+| `POST /api/checks/run` | the check set on the live tool: 25 records, expected against actual, no model calls |
 | `GET /api/network?as_of=` | the network review for one snapshot date: totals per C&F, returns, allocation, schemes |
 | `GET /api/stock/{cnf}` | one C&F: every batch with shelf life and cover, FEFO by month, the pick list |
 | `GET /api/stock/warning?region=` | every batch below 70% shelf life, for one region or all |

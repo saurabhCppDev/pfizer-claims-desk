@@ -35,7 +35,8 @@ const outcome = (o) => OUTCOMES[o] || { c: "neutral-c", i: "alert", short: o || 
 const badge = (o, short = true) => { const x = outcome(o); return `<span class="badge ${x.c}">${icon(x.i)}${esc(short ? x.short : o)}</span>`; };
 
 const state = { desk: DESKS[store.get("desk")] ? store.get("desk") : "claims", view: "pending", filter: "all", region: "all", msgDesk: "all",
-                sort: ["risk", "value", "newest", "oldest"].includes(store.get("sort")) ? store.get("sort") : "risk", data: {}, strips: {}, lastPasted: null };
+                sort: ["risk", "value", "newest", "oldest"].includes(store.get("sort")) ? store.get("sort") : "risk", data: {}, strips: {}, lastPasted: null,
+                reviews: {}, page: null, health: null };
 const isDeskView = (v) => VIEW_DESK[v] && VIEW_DESK[v] !== "claims";
 
 /* ---------- talking to the API */
@@ -57,17 +58,36 @@ function toast(msg, kind = "") {
 }
 
 /* ---------- top bar */
-async function loadHealth() {
-  const { ok, body: h } = await api("/api/health");
-  const chip = (kind, text, title, keep = false) => `<span class="chip ${kind} ${keep ? "keep" : ""}" title="${esc(title)}"><span class="dot"></span>${esc(text)}</span>`;
-  if (!ok) { $("#health").innerHTML = chip("bad", "Server problem", "The health check failed", true); return; }
+/* The system's state lives on the How it works page. The top bar shows a chip only when something needs attention:
+   the server is down, reviews are not being saved, or the model is near its daily cap. */
+function healthChips(h) {
   const db = h.reviews_store === "postgres" ? ["ok", "Reviews saved"] : h.reviews_store === "sqlite" ? ["ok", "Reviews local"]
     : String(h.reviews_store).startsWith("sqlite") ? ["warn", "Reviews temporary"] : ["bad", "Review store error"];
   const used = h.model_calls_today, cap = h.model_calls_cap;
   const m = used >= cap ? "bad" : used >= cap * 0.8 ? "warn" : "ok";
-  $("#health").innerHTML = chip(db[0], db[1], `Review store: ${h.reviews_store}`)
-    + chip(m, `Model ${used}/${cap} today`, `Model ${h.versions.model}; cap per UTC day`)
-    + chip("", h.versions.code, `Code version ${h.versions.code} · prompt ${h.versions.prompt} · rules ${h.versions.rules} · data ${h.versions.data}`);
+  return { db, model: [m, `Model ${used}/${cap} today`] };
+}
+const chip = (kind, text, title) => `<span class="chip ${kind}" title="${esc(title)}"><span class="dot"></span>${esc(text)}</span>`;
+async function loadHealth() {
+  const { ok, body: h } = await api("/api/health");
+  state.health = ok ? h : null;
+  if (!ok) { $("#health").innerHTML = chip("bad", "Server problem", "The health check failed"); return; }
+  const { db, model } = healthChips(h);
+  $("#health").innerHTML = (db[0] !== "ok" ? chip(db[0], db[1], `Review store: ${h.reviews_store}`) : "")
+    + (model[0] !== "ok" ? chip(model[0], model[1], `Model ${h.versions.model}; cap per UTC day`) : "");
+}
+
+/* Find: a small box under the top bar, opened by the search button or "/". */
+function openFind() {
+  const f = $("#search");
+  f.hidden = false;
+  $("#find").setAttribute("aria-expanded", "true");
+  $("#q").focus();
+  $("#q").select();
+}
+function closeFind() {
+  $("#search").hidden = true;
+  $("#find").setAttribute("aria-expanded", "false");
 }
 
 /* Two themes, light and dark. The page starts in the saved choice (set before first paint by the script in
@@ -113,13 +133,20 @@ function updateCounts() {
   });
 }
 
+const onHow = () => location.hash.startsWith("#how");
 function renderTabs() {
   $("#desks").innerHTML = Object.entries(DESKS).map(([k, d]) =>
-    `<button class="desk" role="tab" data-desk="${k}" aria-controls="tabs" aria-selected="${k === state.desk}">${icon(d.icon)}${esc(d.label)}</button>`).join("");
+    `<button class="desk" role="tab" data-desk="${k}" aria-controls="tabs" aria-selected="${k === state.desk && !onHow()}">${icon(d.icon)}${esc(d.label)}</button>`).join("")
+    + `<a class="desk how" role="tab" href="#how" data-how aria-selected="${onHow()}">${icon("chip")}How it works</a>`;
   $("#tabs").innerHTML = DESKS[state.desk].views.map(([v, label]) =>
     `<button class="tab" role="tab" data-view="${v}" aria-controls="list" aria-selected="${v === state.view}">${esc(label)} <span class="count" id="c-${v}"></span></button>`).join("");
   $("#who").textContent = DESKS[state.desk].who + " · pilot on extract data";
+  $("#howto").innerHTML = howtoHtml(state.desk);
+  $("#howto").open = false;                                        // closed until opened, on every desk
   updateCounts();
+}
+function markDesks() {
+  $$("#desks .desk").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.how != null ? onHow() : b.dataset.desk === state.desk && !onHow())));
 }
 
 function setDesk(desk, view) {
@@ -312,6 +339,76 @@ function footer(r) {
     + `<button class="link show-steps" data-rid="${esc(r.request_id)}">Show steps</button></p><div class="steps"></div>`;
 }
 
+
+/* ---------- the path: how an item got here, where it is now and what happens next. Built from the item's own
+   result and its review's state, so it is always this item's real route through the graph. */
+function pathHtml(steps) {
+  return `<aside class="path card" id="path" aria-label="How it got here"><div class="path-title">${icon("steps")}How it got here</div>`
+    + `<ol>${steps.map((x) => `<li class="p-${x.who}${x.now ? " now" : x.done === false ? " todo" : ""}"><span class="dot" aria-hidden="true"></span>`
+      + `<div><b>${x.title}</b>${x.body ? `<div class="small">${x.body}</div>` : ""}</div></li>`).join("")}</ol>`
+    + `<div class="path-key"><span class="p-model"><span class="dot"></span>Model</span><span class="p-code"><span class="dot"></span>Code</span>`
+    + `<span class="p-person"><span class="dot"></span>Person</span></div></aside>`;
+}
+const pchecks = (checks) => checks.map((c, i) => { const x = STATUS[c.status] || STATUS.person;
+  return `<button class="pchk ${x.c}" type="button" data-pchk="${i}" title="Open the ${esc(c.check)} check">${icon(x.i)}${esc(c.check)}</button>`; }).join("");
+
+function personStep(s, outcome) {
+  if (!s || s.state === "not_started") {
+    return outcome === "Approve"
+      ? { who: "person", title: "Not recorded yet", body: "Every check passed: <b>Record approval</b> logs it straight through, under the rules.", done: false }
+      : { who: "person", title: "A person decides", body: "<b>Open review</b>: it waits for a named person, for days if need be.", done: false };
+  }
+  if (s.state === "awaiting_review") {
+    const h = (s.prompt || {}).history || [], last = h[h.length - 1];
+    return { who: "person", title: "With a person now", now: true,
+             body: last ? `${esc(last.decision)} by ${esc(last.reviewer)}, ${esc(last.at)}: ${esc(last.reason)}` : "Waiting for a named person's decision." };
+  }
+  const r = s.record || {}, rules = r.reviewer === "Rules (straight through)";
+  return { who: rules ? "code" : "person", title: `${rules ? "Recorded straight through" : "Decided"}: ${esc(r.decision)}`,
+           body: `${esc(r.reviewer)} · ${esc(r.decided_at)}${r.override ? " · override" : ""}${r.reason && !rules ? ` · ${esc(r.reason)}` : ""}` };
+}
+function nextStep(s) {
+  if (s && s.state === "decided") return { who: "end", title: "Next, outside the tool", body: esc(s.record.action) };
+  return { who: "end", title: "Next", body: "Nothing reaches SAP until a person decides. Commercial Finance then acts on the decision.", done: false };
+}
+function claimSteps(r, s) {
+  const c = r.claim, d = r.decision;
+  return [{ who: "code", title: "Found in the register", body: `expiry_claims.csv row ${c.row} · ${esc(c.claim_type)} · ${num(c.qty)} packs` },
+    { who: "code", title: `Code ran ${r.checks.length} checks`, body: pchecks(r.checks) },
+    { who: "code", title: `Code decided: ${esc(d.outcome)}`, body: `${esc((d.reasons || [])[0] || "")}${r.model_calls === 0 ? " · 0 model calls" : ""}` },
+    personStep(s, d.outcome), nextStep(s)];
+}
+function emailSteps(r, reviews) {
+  const m = r.meta || {}, lines = r.lines || [], ec = r.email_checks || [];
+  const steps = [{ who: "model", title: "The model read the email", body: m.cached ? `${esc(m.model)} · cached, 0 model calls now`
+      : `${esc(m.model)} · 1 model call · ${num((m.tokens || {}).total_tokens)} tokens` },
+    { who: "code", title: "Code checked the reading", body: ec.length ? pchecks(ec) : "Every value it copied was found in the email and in our data." }];
+  if (lines.length) {
+    steps.push({ who: "code", title: `${lines.length} line${lines.length > 1 ? "s" : ""} through the claims graph`,
+                 body: lines.map((l) => `<button class="link" type="button" data-pline="${l.line_no}">Line ${l.line_no}</button> ${badge(l.decision.outcome)}`).join("<br>") });
+    const st = lines.map((l) => reviews[`email:${r.email.email_id}/${l.line_no}`]);
+    const decided = st.filter((x) => x && x.state === "decided").length, waiting = st.filter((x) => x && x.state === "awaiting_review").length;
+    steps.push({ who: "person", title: decided === lines.length ? "Decided by a person" : waiting ? "With a person now" : "A person decides each line",
+                 now: waiting > 0, done: decided === lines.length,
+                 body: lines.map((l, i) => { const x = st[i];
+                   return `Line ${l.line_no}: ${!x || x.state === "not_started" ? "not opened" : x.state === "awaiting_review" ? "waiting" : `${esc(x.record.decision)} by ${esc(x.record.reviewer)}`}`; }).join("<br>") });
+  } else {
+    const a = r.answer || {};
+    steps.push({ who: "code", title: "Answered in code", body: a.type === "status" ? "Each claim's status from the register, with its row"
+      : a.type === "route" ? `Not a claim: routed to ${esc(a.owner)}` : a.type === "needs_details" ? "Not logged yet: the reply asks for the missing details"
+      : esc(String(r.kind || "").replaceAll("_", " ")) });
+  }
+  steps.push({ who: "end", title: "Reply drafted", body: "Commercial Finance edits and sends it. The tool sends nothing.", done: false });
+  return steps;
+}
+function refreshPath() {
+  const p = state.page, el = $("#path");
+  if (!p || !el) return;
+  const steps = p.kind === "claim" ? claimSteps(p.r, state.reviews[`register:${p.r.claim.claim_no}`])
+    : p.kind === "email" ? emailSteps(p.r, state.reviews) : messageSteps(p.r);
+  el.outerHTML = pathHtml(steps);
+}
+
 /* ---------- views */
 async function openClaim(claimNo) {
   detail(skeleton());
@@ -320,9 +417,10 @@ async function openClaim(claimNo) {
   if (!r.claim) return detail(`<div class="pane">${back()}${banner(r.decision)}${footer(r)}</div>`);
   const c = r.claim;
   setTitle(c.claim_no);
-  detail(`<div class="pane">${back()}<div class="head"><div><h1>${esc(c.claim_no)}</h1>`
+  state.page = { kind: "claim", r };
+  detail(`<div class="pane has-path">${back()}<div class="head"><div><h1>${esc(c.claim_no)}</h1>`
     + `<div class="meta">Register claim · expiry_claims.csv row ${c.row} · ${esc(c.claim_type)} · ${num(c.qty)} packs of ${esc(c.sku_code)}</div></div></div>`
-    + banner(r.decision) + claimFacts(c, r.decision.money)
+    + banner(r.decision) + pathHtml(claimSteps(r, null)) + claimFacts(c, r.decision.money)
     + `<div class="section-title">${icon("steps")}Checks · plain code, each with a test · ${r.model_calls} model calls</div>` + strip(r.checks)
     + footer(r) + `</div><div class="actionbar" id="actionbar"></div>`);
   mountReview($("#actionbar"), { claim_no: c.claim_no }, `register:${c.claim_no}`, r.decision.outcome);
@@ -342,9 +440,11 @@ function renderEmail(r, pasted) {
   const emailLevel = new Set((r.email_checks || []).map((c) => c.check));
   const meta = m.cached ? `Read by ${esc(m.model)} on ${esc(m.parsed_at)} · cached, 0 model calls now`
     : `Read by ${esc(m.model)} · 1 model call · ${num((m.tokens || {}).total_tokens)} tokens · ${esc(m.seconds)} s`;
-  let html = `<div class="pane">${back()}<div class="head"><div><h1 class="text">${esc(e.subject || "(no subject)")}</h1>`
+  state.page = { kind: "email", r };
+  let html = `<div class="pane has-path">${back()}<div class="head"><div><h1 class="text">${esc(e.subject || "(no subject)")}</h1>`
     + `<div class="meta"><span class="mono">${esc(e.email_id)}</span> · ${esc(e.received_date)} · from ${esc(e.from_name)}</div></div>`
     + `<div class="right"><span class="badge neutral-c">${icon("mail")}${esc(String(r.kind || "").replaceAll("_", " "))}</span></div></div>`
+    + pathHtml(emailSteps(r, state.reviews))
     + `<pre class="quote">${esc(e.body)}</pre><p class="muted small" style="margin-top:-6px">${icon("chip")} ${meta}</p>`;
   if ((r.email_checks || []).length) html += `<div class="section-title">${icon("shield")}Reading the email</div>` + strip(r.email_checks);
   if (a && a.type === "status") {
@@ -426,6 +526,70 @@ async function openReview(threadId) {
   renderReview($("#actionbar"), s, p ? p.decision.outcome : "");
 }
 
+/* ---------- How it works: for the panel and technical reviewers */
+async function openHow() {
+  setTitle("How it works");
+  detail(skeleton());
+  const [h, sys] = await Promise.all([api("/api/health"), api("/api/system")]);
+  if (!h.ok) return errorView(h.body.error || "Couldn't reach the server.", h.body.error_id || h.rid);
+  const x = h.body, v = x.versions || {}, { db, model } = healthChips(x);
+  const files = sys.ok ? sys.body.files : [], steps = sys.ok ? sys.body.cleaning_steps : null;
+  const principle = (ic, title, text) => `<div class="card"><b>${icon(ic)}${title}</b><p>${text}</p></div>`;
+  const vrow = (k, val, what) => `<tr><td>${k}</td><td class="mono">${esc(val)}</td><td class="small">${what}</td></tr>`;
+  detail(`<div class="pane wide">${back()}<div class="head"><div><h1 class="text">How it works</h1>`
+    + `<div class="meta">For the panel and technical reviewers · one LangGraph system, five graphs, one data layer</div></div></div>`
+    + `<div class="principles">`
+    + principle("shield", "Code decides every rule", "Windows, invoices, quantities, the free-goods cap and shelf life are plain Python, each tested at and either side of its limit.")
+    + principle("chip", "The model only reads free text", "Emails and voice notes go into a fixed form. Code checks every value against the text and the data. A register claim never needs the model.")
+    + principle("person", "A named person decides money and stock", "The graph pauses until someone decides, with a name, and a reason to go against the tool. A mistake is reopened, never erased. Nothing is written to SAP.")
+    + `</div>`
+    + `<div class="section-title">${icon("steps")}The five graphs</div>`
+    + `<div class="graphs"><img src="/graphs.svg?v=${esc(v.code)}" alt="The five LangGraph graphs: the email and messages graphs (the model reads, code verifies, each claim line goes through the claims graph), the claims graph (four checks in parallel, then decide and explain), the review graph (triage, a named person through interrupt, validate, record), and the network review (one worker per C&F, allocation and schemes)."></div>`
+    + `<p class="method">${icon("file")}<span>The same drawing as the architecture note. Purple: a model call. Grey: code. Green: a person decides. Every claim, email and message page shows that item's own route on the right.</span></p>`
+    + `<div class="section-title">${icon("approve")}Check set · run it on the live tool</div>`
+    + `<div class="card checkrun"><p>25 records: 20 chosen to cover every rule and the awkward cases, and 5 random pending claims. The right answer for each was worked out by hand from the raw rows (<code>checks/hand_check.py</code> imports nothing from the tool). The model is switched off while it runs, so it costs nothing.</p>`
+    + `<button class="btn primary" type="button" data-runchecks>${icon("steps")}Run the check set</button></div><div id="checkrun"></div>`
+    + `<div class="section-title">${icon("db")}The system now</div>`
+    + `<div class="sysline">${chip(db[0], db[1], `Review store: ${x.reviews_store}`)}${chip(model[0], model[1], `Model ${v.model}; cap per UTC day`)}`
+    + `${chip(x.tracing === "off" ? "" : "ok", x.tracing === "off" ? "Tracing off" : "Tracing: LangSmith", "Each graph run traced with its steps, tagged with the request id")}`
+    + `${chip("", `Saved results: ${esc(String(x.saved_results && x.saved_results.state || x.saved_results || "–"))}`, "The slow, unchanging runs, worked out once and used while their fingerprint matches")}</div>`
+    + `<div class="table-wrap"><table class="grid"><thead><tr><th>Version</th><th>Now</th><th>What it is</th></tr></thead><tbody>`
+    + vrow("Code", v.code, "The git commit that is live") + vrow("Model", v.model, "The model that reads emails and voice notes (one setting to change)")
+    + vrow("Prompt", v.prompt, "The prompt version; part of the reading cache's key") + vrow("Rules", v.rules, "A fingerprint of every policy number in config.py")
+    + vrow("Data", v.data, "A fingerprint of the seven extracts") + `</tbody></table></div>`
+    + `<div class="table-wrap" style="margin-top:12px"><table class="grid"><thead><tr><th>File (read only)</th><th class="num">Rows</th><th class="num">Size</th></tr></thead><tbody>`
+    + files.map((f) => `<tr><td class="mono">${esc(f.file)}</td><td class="num">${num(f.rows)}</td><td class="num">${num(f.kb)} KB</td></tr>`).join("")
+    + `<tr><td><b>Seven files</b></td><td class="num"><b>${num(files.reduce((a, f) => a + f.rows, 0))}</b></td><td></td></tr></tbody></table></div>`
+    + `<p class="method">${icon("file")}<span>Loaded once into memory and cleaned in one logged layer${steps != null ? ` (${num(steps)} steps)` : ""}: duplicates dropped, invoice codes fixed, every row keeps its number. <a class="link" href="/api/cleaning-log" target="_blank" rel="noopener">The cleaning log</a></span></p>`
+    + footer(x) + `</div>`);
+}
+
+async function runChecks(btn) {
+  btn.disabled = true;
+  btn.innerHTML = `${icon("steps")}Running…`;
+  const box = $("#checkrun");
+  box.innerHTML = `<span class="skel" style="height:96px;margin-top:12px"></span>`;
+  const { ok, body, rid } = await post("/api/checks/run", {});
+  btn.disabled = false;
+  btn.innerHTML = `${icon("steps")}Run it again`;
+  if (!ok) {
+    box.innerHTML = `<div class="banner bad-c" style="margin-top:12px">${icon("alert")}<div class="title">Couldn't run the check set</div><div><p style="margin:4px 0 0">${esc(body.error || "")}${body.error_id || rid ? ` · error id <code>${esc(body.error_id || rid)}</code>` : ""}</p></div></div>`;
+    return;
+  }
+  const t = body.totals, n = body.results.length;
+  const V = { right: "right", "partly right": "partly", "safe miss": "safe", wrong: "wrong", "not run": "notrun" };
+  const href = (r) => (r.kind === "claim" ? `#claim/${r.ref}` : `#email/${r.ref}`);
+  box.innerHTML = `<div class="kpis" style="margin-top:12px">${kpi("Right", `${t.right || 0} / ${n}`, "same outcome, same checks, the expected facts", "approve")}`
+    + kpi("Safe misses", t["safe miss"] || 0, "sent to a person when it was clear-cut: costs time, not money", "person")
+    + kpi("Wrong", (t.wrong || 0) + (t["not run"] || 0), "would have paid or refused the wrong claim", "reject")
+    + kpi("Model calls", body.model_calls, `${body.seconds} s on the live tool`, "chip") + `</div>`
+    + `<div class="table-wrap"><table class="grid"><thead><tr><th>ID</th><th>Record</th><th>Expected (by hand)</th><th>The tool said</th><th>Result</th><th>Why</th></tr></thead><tbody>`
+    + body.results.map((r) => `<tr><td class="mono">${esc(r.id)}</td><td><a class="link mono" href="${esc(href(r))}">${esc(r.ref)}${r.line_no ? "/" + esc(r.line_no) : ""}</a>`
+      + `${r.group === "pending_sample" ? ' <span class="tag">pending sample</span>' : ""}</td><td>${esc(r.expected_outcome)}</td><td>${esc(r.got)}</td>`
+      + `<td><span class="verdict ${V[r.verdict] || ""}">${esc(r.verdict)}</span></td><td class="small">${esc(r.note || r.why)}</td></tr>`).join("")
+    + `</tbody></table></div>` + footer(body);
+}
+
 function openPaste() {
   const p = state.lastPasted || {};
   detail(`<div class="pane">${back()}<div class="head"><div><h1 class="text">Paste an email</h1><div class="meta">Checked in memory; nothing is saved to the data. One model call unless this exact email was read before.</div></div></div>`
@@ -442,6 +606,7 @@ async function mountReview(el, target, threadId, recommendation) {
   if (!el) return;
   el.innerHTML = `<div class="inner"><span class="skel" style="width:260px;height:34px"></span></div>`;
   el.dataset.target = JSON.stringify(target);
+  el.dataset.thread = threadId;
   const { body: s } = await api(`/api/reviews/status?thread_id=${encodeURIComponent(threadId)}`);
   renderReview(el, s && s.state ? s : { state: "not_started" }, recommendation);
 }
@@ -449,6 +614,7 @@ async function mountReview(el, target, threadId, recommendation) {
 function renderReview(el, s, recommendation) {
   el.dataset.recommendation = recommendation || "";
   el._state = s;
+  if (el.dataset.thread) { state.reviews[el.dataset.thread] = s; refreshPath(); }
   if (s.state === "decided") {
     const r = s.record, ok = r.source === "stock" ? !/Don't|Could not/.test(r.decision) : r.decision === "Approve";
     const money = r.to_reverse_inr ? `To reverse ${inr(r.to_reverse_inr)}` : r.blocked_inr ? `Not paid ${inr(r.blocked_inr)}` : r.approved_inr ? `To credit ${inr(r.approved_inr)}` : "";
@@ -521,7 +687,7 @@ async function showSteps(btn) {
 }
 
 /* ---------- routing */
-const KIND_TITLES = { returns: "Return to the CDC", allocation: "Allocation shares", "stock-decisions": "Stock decisions", schemes: "Schemes",
+const KIND_TITLES = { how: "How it works", returns: "Return to the CDC", allocation: "Allocation shares", "stock-decisions": "Stock decisions", schemes: "Schemes",
   cover: "Stockist cover", money: "Money", "inbox-summary": "Claims mailbox", decisions: "Decisions", paste: "Paste an email",
   "messages-summary": "The real messages" };
 
@@ -532,6 +698,10 @@ async function route() {
   document.body.classList.toggle("show-detail", Boolean(kind));
   setTitle(KIND_TITLES[kind] || (kind === "pasted" ? "Pasted email" : ""));
   markCurrent();
+  state.page = null;
+  if (["claim", "email", "review", "inbox-summary", "decisions", "paste", "pasted"].includes(kind) && state.desk !== "claims") setDesk("claims");
+  markDesks();
+  if (kind === "how") return openHow();
   if (ROUTE_DESK[kind]) {
     if (ROUTE_DESK[kind] !== state.desk) setDesk(ROUTE_DESK[kind]);
     return deskRoute(kind, id);
@@ -574,6 +744,11 @@ document.addEventListener("click", async (e) => {
     return;
   }
   const seg = t.closest(".seg button"); if (seg) return pick(seg.closest("form"), seg.dataset.d);
+  const rc = t.closest("[data-runchecks]"); if (rc) return runChecks(rc);
+  const pc = t.closest("[data-pchk]");
+  if (pc) { const tab = $(`.strip .check-tab[data-i="${pc.dataset.pchk}"]`); if (tab) { tab.click(); tab.scrollIntoView({ block: "center", behavior: "smooth" }); } return; }
+  const pl = t.closest("[data-pline]");
+  if (pl) { const card = $(`.review[data-line="${pl.dataset.pline}"]`); if (card) card.closest(".line-card").scrollIntoView({ block: "start", behavior: "smooth" }); return; }
   const ro = t.closest("[data-reopen]");
   if (ro) { const slot = ro.closest(".actionbar, .review"); slot.innerHTML = reopenForm(ro.dataset.reopen); $("textarea", slot).focus(); return; }
   const roc = t.closest("[data-reopen-cancel]");
@@ -610,6 +785,7 @@ document.addEventListener("submit", async (e) => {
     go(q.startsWith("EML") ? `#email/${q}` : /^STK\d{4}$/.test(q) ? `#stockist/${q}` : /^CF-?[A-Z]\d{2}$/.test(q) ? `#stock/${q.replace(/^CF-?/, "CF-")}`
       : /^PFL-?\d{4}$/.test(q) ? `#sku/${q.replace("-", "")}` : /^\d{4}-\d{2}$/.test(q) ? `#month/${q}` : `#claim/${q}`);
     $("#q").blur();
+    closeFind();
     return;
   }
   if (form.id === "paste") {
@@ -653,6 +829,7 @@ document.addEventListener("keydown", (e) => {
   const typing = tag === "input" || tag === "textarea" || tag === "select" || e.target.isContentEditable;
   if (e.key === "Escape") {
     if ($("#keys").open) return;
+    if (!$("#search").hidden) { closeFind(); $("#find").focus(); return; }
     if (typing) e.target.blur();
     else if (document.body.classList.contains("show-detail")) goBack();
     return;
@@ -670,7 +847,7 @@ document.addEventListener("keydown", (e) => {
     return;
   }
   const k = e.key.toLowerCase();
-  if (k === "/") { e.preventDefault(); $("#q").focus(); }
+  if (k === "/") { e.preventDefault(); openFind(); }
   else if (k === "j" || k === "k") { e.preventDefault(); move(k === "j" ? 1 : -1); }
   else if ("1234".includes(k) && k.length === 1 && viewsOf()[+k - 1]) setView(viewsOf()[+k - 1]);
   else if (e.key === "?") $("#keys").showModal();
@@ -686,6 +863,10 @@ $("#theme").addEventListener("click", () => {
   applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark", true);
 });
 $("#help").addEventListener("click", () => $("#keys").showModal());
+if ($("#find")) $("#find").addEventListener("click", () => ($("#search").hidden ? openFind() : closeFind()));
+document.addEventListener("pointerdown", (e) => {                  // a click outside closes the find box
+  if (!$("#search").hidden && !e.target.closest("#search, #find")) closeFind();
+});
 $("#keys").addEventListener("click", (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 window.addEventListener("hashchange", route);
 

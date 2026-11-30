@@ -19,13 +19,23 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
 import agent.llm  # noqa: E402
+from contextlib import contextmanager  # noqa: E402
 
 
 def _no_model(*args, **kwargs):
     raise RuntimeError("The check set runs from the parse cache only; this email has not been read yet.")
 
 
-agent.llm.get_llm = _no_model
+@contextmanager
+def no_model():
+    """While the check set runs, a model call is an error, never a cost. Only while it runs: the live site
+    (How it works) runs it in the same process that answers pasted emails."""
+    real = agent.llm.get_llm
+    agent.llm.get_llm = _no_model
+    try:
+        yield
+    finally:
+        agent.llm.get_llm = real
 
 from agent import data as D  # noqa: E402
 from agent.email_graph import check_email  # noqa: E402
@@ -85,10 +95,11 @@ def verdict(row: dict, got: dict) -> tuple[str, str]:
 def run(path=HERE / "check_set.csv"):
     rows = list(csv.DictReader(open(path, encoding="utf-8")))
     results = []
-    for row in rows:
-        got = run_one(row)
-        v, note = verdict(row, got)
-        results.append(row | {"got": got["outcome"], "verdict": v, "note": note})
+    with no_model():
+        for row in rows:
+            got = run_one(row)
+            v, note = verdict(row, got)
+            results.append(row | {"got": got["outcome"], "verdict": v, "note": note})
     return results
 
 
