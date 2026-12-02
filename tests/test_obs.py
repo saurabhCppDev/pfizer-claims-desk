@@ -129,5 +129,5 @@ def test_daily_cap_stops_model_calls_but_not_cached_emails(private_cache_and_sto
         E.read_email(D.get_email("EML-002"), llm=fake)                  # a new email: refused
     E.read_email(D.get_email("EML-001"), llm=fake)                      # already read: still fine
     assert fake.calls == 1 and usage.calls_today() == 1
-    monkeypatch.setattr(app_module, "check_email", lambda email: (_ for _ in ()).throw(usage.OverCap("cap")))
+    monkeypatch.setattr(app_module, "check_email", lambda email, **kw: (_ for _ in ()).throw(usage.OverCap("cap")))
     assert client.get("/api/emails/EML-003").status_code == 429

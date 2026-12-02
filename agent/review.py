@@ -56,6 +56,7 @@ class ReviewState(TypedDict, total=False):
     history: Annotated[list[dict], operator.add]    # holds, questions to the stockist and reopenings, oldest first
     record: dict | None
     reopened: dict | None                           # the latest reopening: who, when, why
+    logged: float | None                            # when the item first entered the log (kept through a reopening)
 
 
 def _now():
@@ -85,22 +86,24 @@ def _summary(state: ReviewState) -> dict:
     c = p.get("claim") or {}
     return {"thread_id": state["thread_id"], "ref": p["ref"], "source": p["source"], "stockist_code": c.get("stockist_code"),
             "sku_code": c.get("sku_code"), "batch_no": c.get("batch_no"), "qty": c.get("qty"),
+            "claim_date": c.get("claim_date"), "claim_type": c.get("claim_type"),
             "claim_value": c.get("claim_value"), "recommendation": p["decision"]["outcome"], "opened": _now()}
 
 
 # ---------- nodes
 def triage(state: ReviewState, *, store: BaseStore) -> Command:
     p = state["package"]
+    logged = state.get("logged") or time.time()     # orders email claims on one batch (email_lines_logged)
     needs_person = (bool(state.get("reopened")) or _kind(p) in STOCK_DECISIONS
                     or any(c["status"] != R.PASS for c in p.get("checks", [])))
     if p["decision"]["outcome"] == "Approve" and not needs_person:
         auto = {"decision": "approve", "reviewer": "Rules (straight through)",
                 "reason": "Every check passed; no value limit applies (Neha Bansal, 20 Nov)."}
         obs.log("review_auto_approved", thread_id=state["thread_id"])
-        return Command(goto="record", update={"answer": auto})
-    store.put(_ns(p, "pending"), state["thread_id"], _summary(state))
+        return Command(goto="record", update={"answer": auto, "logged": logged})
+    store.put(_ns(p, "pending"), state["thread_id"], _summary(state) | {"logged": logged})
     obs.log("review_opened", thread_id=state["thread_id"], recommendation=p["decision"]["outcome"])
-    return Command(goto="human")
+    return Command(goto="human", update={"logged": logged})
 
 
 def human(state: ReviewState) -> dict:
@@ -202,6 +205,7 @@ def record(state: ReviewState, *, store: BaseStore) -> dict:
     rec = {"thread_id": state["thread_id"], "ref": p["ref"], "source": p["source"], "decided_at": _now(),
            "stockist_code": c.get("stockist_code"), "sku_code": c.get("sku_code"), "batch_no": c.get("batch_no"),
            "qty": c.get("qty"), "claim_value": c.get("claim_value"), "register_status": c.get("status"),
+           "claim_date": c.get("claim_date"), "claim_type": c.get("claim_type"), "logged": state.get("logged") or time.time(),
            "recommendation": p["decision"]["outcome"], "decision": DECISIONS[a["decision"]],
            "reviewer": a["reviewer"], "reason": a.get("reason", ""), "override": bool(a.get("override")),
            "history": state.get("history", []),
@@ -301,9 +305,10 @@ def package_for_claim(claim_no: str) -> dict | None:
                     "decision": r["decision"], "checks": r["checks"]})
 
 
-def package_for_email_line(email: dict, line_no: int) -> dict | None:
+def package_for_email_line(email: dict, line_no: int, g=None, llm=None) -> dict | None:
+    """The line is checked against the register and against email lines already in this log (g, or the running one)."""
     from agent.email_graph import check_email
-    r = check_email(email)
+    r = check_email(email, llm=llm, log=g or True)
     line = next((ln for ln in r["lines"] if ln["line_no"] == line_no), None)
     if line is None:
         return None
@@ -407,6 +412,18 @@ def reopened(g=None, stock=False) -> list[dict]:
 def pending(g=None, stock=False) -> list[dict]:
     g = g or graph()
     return [i.value for i in g.store.search(("stock_pending",) if stock else ("pending",), limit=1000)]
+
+
+def email_lines_logged(stockist_code: str, g=None) -> list[dict]:
+    """Email claim lines (pasted or from the mailbox) already in the log for one stockist: decided, or waiting for
+    a person. A reopened decision has left ("audit",) and is back in ("pending",), so it is counted once. The email
+    graph compares a new email line with these, because a pasted claim never reaches the register."""
+    g = g or graph()
+    out = []
+    for ns, state in ((("audit",), "decided"), (("pending",), "open")):
+        out += [i.value | {"state": state}
+                for i in g.store.search(ns, filter={"source": "email", "stockist_code": stockist_code}, limit=1000)]
+    return out
 
 
 def decided_refs(source: str = "register") -> set[str]:

@@ -59,6 +59,27 @@ def _earlier_rows(stockist_code, batch_no, cd, claim_no, live_only):
     return before[before.status != "Rejected"] if live_only else before
 
 
+def _logged(claim, live_only=False):
+    """Earlier email claim lines on the same stockist and batch from the review log: a pasted claim never reaches
+    the register, so the register alone can't see it resent. Only an email claim carries these (the email graph
+    puts them on it); a register claim has none. live_only drops rejected ones."""
+    rows = claim.get("earlier_email") or []
+    return [r for r in rows if r["status"] != "Rejected"] if live_only else rows
+
+
+def _log_ev(r):
+    return {"file": "review log", "row": None, "id": r["claim_no"],
+            "values": {"status": r["status"], "qty_claimed": r["qty"], "claim_date": r.get("claim_date"),
+                       "decided_by": r.get("reviewer"), "decided_at": r.get("decided_at")}}
+
+
+def _log_note(r, this_qty):
+    same = " Same quantity: likely the same goods sent twice." if r["qty"] == this_qty else ""
+    if r["status"] == "Open review":
+        return f"{r['claim_no']}: an email claim still waiting for a person (opened {r.get('opened')}).{same}"
+    return f"{r['claim_no']}: an email claim {r['status'].lower()} by {r.get('reviewer')} on {r.get('decided_at')}."
+
+
 def inr(v):
     """Rupees with Indian digit grouping: 110162.4 -> ₹1,10,162.40."""
     whole, frac = f"{float(v):.2f}".split(".")
@@ -101,7 +122,9 @@ def window(state: ClaimState) -> dict:
     family = R.EXPIRY_TYPES if c["claim_type"] in R.EXPIRY_TYPES else R.TRANSIT_TYPES
     earlier = _earlier(c)
     resent = earlier[(earlier.qty == c["qty"]) & earlier.claim_type.isin(family)]   # same goods sent again
-    original = _d(resent.cd.min()) if not resent.empty else None
+    linked = [r for r in _logged(c) if r["qty"] == c["qty"] and r.get("claim_type") in family and r.get("claim_date")]
+    dates = list(resent.cd) + list(D.parse_dates(pd.Series([r["claim_date"] for r in linked], dtype=object)).dropna())
+    original = _d(min(dates)) if dates else None
     check = R.window_check(
         claim_type=c["claim_type"], claim_date=_d(c["cd"]), expiry=_d(batch["exp"]) if batch else None,
         invoice_date=_d(lines.date.min()) if not lines.empty else None, original_claim_date=original,
@@ -115,6 +138,7 @@ def window(state: ClaimState) -> dict:
     if c["claim_type"] in R.TRANSIT_TYPES and not lines.empty:
         first = lines.sort_values("date").iloc[0]
         ev.append(_ev("primary_sales.csv", first["_row"], invoice_no=first["invoice_no"], invoice_date=first["invoice_date"]))
+    ev += [_log_ev(r) for r in linked]
     return {"checks": [check | {"evidence": ev}]}
 
 
@@ -142,13 +166,15 @@ def quantity(state: ClaimState) -> dict:
     earlier = _earlier(c, live_only=True)
     batch = D.get_batch(c["batch_no"])
     predates = batch is None or (batch["mfg"].date() < C.value("SALES_DATA_START"))
-    check = R.quantity_check(this_qty=c["qty"], claimed_before=float(earlier.qty.sum()),
+    logged = _logged(c, live_only=True)
+    check = R.quantity_check(this_qty=c["qty"], claimed_before=float(earlier.qty.sum()) + sum(r["qty"] for r in logged),
                              supplied=float(supplied.supplied.sum()) if not supplied.empty else None,
                              batch_predates_sales=predates)
     ev = [_ev("primary_sales.csv", r["_row"], invoice_no=r["invoice_no"], invoice_date=r["invoice_date"],
               invoiced_qty=r["invoiced_qty"], free_qty=r["free_qty"]) for _, r in supplied.iterrows()]
     ev += [_ev("expiry_claims.csv", r["_row"], claim_no=r["claim_no"], claim_date=r["claim_date"], qty_claimed=r["qty"],
                status=r["status"]) for _, r in earlier.iterrows()]
+    ev += [_log_ev(r) for r in logged]
     return {"checks": [check | {"evidence": ev}]}
 
 
@@ -157,10 +183,13 @@ def repeat(state: ClaimState) -> dict:
     earlier = _earlier(c)
     rows = [{"claim_no": r["claim_no"], "status": r["status"], "qty": r["qty"], "credit_note_no": r["credit_note_no"]}
             for _, r in earlier.iterrows()]
+    rows += [{"claim_no": r["claim_no"], "status": r["status"], "qty": r["qty"], "credit_note_no": None,
+              "note": _log_note(r, c["qty"])} for r in _logged(c)]
     check = R.repeat_check(rows, this_qty=c["qty"])
     ev = [_ev("expiry_claims.csv", r["_row"], claim_no=r["claim_no"], claim_date=r["claim_date"], qty_claimed=r["qty"],
               status=r["status"], credit_note_no=r["credit_note_no"], credit_value_inr=r["credit_value_inr"])
           for _, r in earlier.iterrows()]
+    ev += [_log_ev(r) for r in _logged(c)]
     return {"checks": [check | {"evidence": ev}]}
 
 

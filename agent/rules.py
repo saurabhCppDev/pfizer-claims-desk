@@ -111,15 +111,19 @@ def quantity_check(this_qty: float, claimed_before: float, supplied: float | Non
 
 
 def repeat_check(earlier: list[dict], this_qty: float | None = None) -> dict:
-    """Schedule 2 §2.6 step 3: any earlier claim on the same stockist and batch goes to a person."""
+    """Schedule 2 §2.6 step 3: any earlier claim on the same stockist and batch goes to a person. Earlier claims
+    come from the register (Credited, Pending, Rejected) and, for an email claim, from email lines in the review
+    log (Approved, Rejected, Open review), each with a note saying who decided it."""
     if not earlier:
         return _check("repeat", PASS, "No earlier claim on this stockist and batch.", ["EARLIER_CLAIM_NEEDS_PERSON"])
-    credited = [e for e in earlier if e["status"] == "Credited"]
+    agreed = [e for e in earlier if e["status"] in ("Credited", "Approved")]
     parts = ", ".join(f"{e['claim_no']} ({e['status']}, {e['qty']:,.0f} packs)" for e in earlier)
-    notes = [f"{e['claim_no']} already credited on {e['credit_note_no']}." for e in credited if e.get("credit_note_no")]
-    same = [e for e in credited if this_qty is not None and e["qty"] == this_qty]
+    notes = [f"{e['claim_no']} already credited on {e['credit_note_no']}." for e in agreed if e.get("credit_note_no")]
+    notes += [e["note"] for e in earlier if e.get("note")]
+    same = [e for e in agreed if this_qty is not None and e["qty"] == this_qty]
     if same:
-        notes.insert(0, f"Same quantity ({this_qty:,.0f} packs) as {same[0]['claim_no']}, already credited: "
+        done = "credited" if same[0]["status"] == "Credited" else "approved"
+        notes.insert(0, f"Same quantity ({this_qty:,.0f} packs) as {same[0]['claim_no']}, already {done}: "
                         "likely the same goods claimed twice.")
     return _check("repeat", PERSON, f"Earlier claim(s) on this stockist and batch: {parts}.",
                   ["EARLIER_CLAIM_NEEDS_PERSON", "QTY_IS_CUMULATIVE"], notes)

@@ -123,8 +123,9 @@ def _pasted(e: "PastedEmail") -> dict:
 
 
 def _email_result(email: dict):
+    """One email on its own page: its lines are also compared with email lines already in the review log."""
     try:
-        return answer(check_email(email))
+        return answer(check_email(email, log=True))
     except (ValueError, PermissionError) as err:  # no key, unusable answer, or over today's cap
         return refused(err)
 

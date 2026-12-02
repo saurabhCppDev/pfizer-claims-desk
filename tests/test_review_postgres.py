@@ -33,3 +33,20 @@ def test_review_pauses_survives_a_new_instance_and_is_recorded():
     assert any(r["thread_id"] == s["thread_id"] and r["reopened_by"] == "CI" for r in log["reopened"])
     s = V.decide(s["thread_id"], {"decision": "reject", "reviewer": "CI"}, fresh())
     assert s["state"] == "decided" and s["record"]["history"][-1]["decision"] == "Reopened (was Reject)"
+
+
+def test_email_lines_in_the_log_are_found_for_the_repeat_check():
+    """The lookup behind a resent pasted claim (a filtered search) on Postgres: one line decided, one still open."""
+    tag = uuid.uuid4().hex[:6]
+    code = f"STK-CI-{tag}"
+
+    def pkg(n, checks):
+        return {"ref": f"PASTED-ci{tag}{n}/1", "source": "email", "checks": checks, "decision": {"outcome": "Approve"},
+                "claim": {"stockist_code": code, "batch_no": "B1", "sku_code": "PFL1204", "qty": 10.0, "claim_value": 100.0,
+                          "claim_date": "30-01-2028", "claim_type": "Near expiry", "status": "New (from email)"}}
+
+    assert V.start(pkg("a", []), fresh())["state"] == "decided"                       # every check passed
+    unclear = [{"check": "units", "status": "person", "detail": "no unit", "cite": [], "evidence": []}]
+    assert V.start(pkg("b", unclear), fresh())["state"] == "awaiting_review"
+    found = {x["ref"]: x["state"] for x in V.email_lines_logged(code, fresh())}
+    assert found == {f"PASTED-ci{tag}a/1": "decided", f"PASTED-ci{tag}b/1": "open"}

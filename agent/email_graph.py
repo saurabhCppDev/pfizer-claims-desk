@@ -13,6 +13,7 @@ Inbox mode: a second graph sends every email in claim_emails.csv through this gr
 totals what it would have caught.
 """
 import operator
+from datetime import date, datetime
 from typing import Annotated, TypedDict
 
 from langchain_core.runnables import RunnableConfig
@@ -52,13 +53,47 @@ def read(state: EmailState, config: RunnableConfig) -> dict:
     return {"reading": reading, "meta": meta}
 
 
-def verify(state: EmailState) -> dict:
+def verify(state: EmailState, config: RunnableConfig) -> dict:
     email, reading = state["email"], state["reading"]
     code, sender_check = E.sender(email, reading)
     seen: set = set()
     usable = [l for l in reading.get("lines", []) if l.get("batch_as_written") or l.get("quantity") is not None]
     lines = [E.prepare_line(i, dict(l), email, code, seen) for i, l in enumerate(usable, 1)]
+    log = (config.get("configurable") or {}).get("log")     # True: the running review log; a review graph: that one
+    if log and code and any(ln["claim"] for ln in lines):
+        from agent import review
+        logged = review.email_lines_logged(code, None if log is True else log)
+        for ln in lines:
+            if ln["claim"]:
+                ln["claim"]["earlier_email"] = logged_before(ln["claim"], logged)
     return {"stockist_code": code, "email_checks": [sender_check] + E.email_flags(reading), "lines": lines}
+
+
+def _when(x: dict) -> tuple:
+    """When a logged email line was claimed and entered the log. Older records carry only the minute."""
+    stamp = x.get("opened") or x.get("decided_at") or ""
+    try:
+        t = datetime.strptime(stamp, "%d-%m-%Y %H:%M")
+    except ValueError:
+        t = None
+    day = D.parse_dates(D.pd.Series([x.get("claim_date") or ""])).iloc[0]
+    day = day.date() if not D.pd.isna(day) else (t.date() if t else date.min)
+    return day, x.get("logged") or (t.timestamp() if t else 0.0), x["ref"]
+
+
+def logged_before(claim: dict, logged: list[dict]) -> list[dict]:
+    """Email claim lines in the review log on the same stockist and batch that came before this one: an earlier
+    claim date, or the same date and logged first (a line not yet in the log comes after all of them). The line
+    itself is left out, so the same email pasted twice opens the same review and is never its own repeat."""
+    mine = next((x for x in logged if x["ref"] == claim["claim_no"]), None)
+    me = _when(mine) if mine else (claim["cd"].date(), float("inf"), claim["claim_no"])
+    status = {"Approve": "Approved", "Reject": "Rejected"}
+    return [{"claim_no": x["ref"], "status": status.get(x.get("decision"), x.get("decision"))
+             if x["state"] == "decided" else "Open review", "qty": float(x.get("qty") or 0),
+             "claim_date": x.get("claim_date"), "claim_type": x.get("claim_type"), "reviewer": x.get("reviewer"),
+             "decided_at": x.get("decided_at"), "opened": x.get("opened")}
+            for x in sorted(logged, key=_when)
+            if x["ref"] != claim["claim_no"] and x.get("batch_no") == claim["batch_no"] and _when(x) < me]
 
 
 def route(state: EmailState):
@@ -220,8 +255,10 @@ def summarise(out: dict) -> dict:
             "lines": results, "answer": out.get("answer"), "reply": out["reply"]}
 
 
-def check_email(email: dict, llm=None) -> dict:
-    cfg = obs.run_config("email_check", configurable={"llm": llm}, email_id=email.get("email_id"))
+def check_email(email: dict, llm=None, log=None) -> dict:
+    """log: None leaves the review log out (the mailbox run, the saved results, the check set, so they don't change
+    with each decision); True compares each line with email lines in the running log; a review graph, with that one's."""
+    cfg = obs.run_config("email_check", configurable={"llm": llm, "log": log}, email_id=email.get("email_id"))
     return summarise(email_graph.invoke({"email": email}, config=cfg))
 
 

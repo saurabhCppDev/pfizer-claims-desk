@@ -26,6 +26,10 @@ START -> read (model: structured output, cached, retried once) -> verify (code) 
       no details / status question / anything else  -> no_details | status | other -> reply -> END
 Inbox mode: Send every email in claim_emails.csv through the email graph in parallel, then total.
 ```
+A pasted claim never reaches the register, so on an email's own page and in its review (`check_email(log=True)`)
+each line is also compared with email lines already in the review log on the same stockist and batch
+(`review.email_lines_logged`): the repeat check lists them, the quantity total counts them (not rejected ones),
+and a resend keeps its first date. The inbox run, the saved results and the check set leave the log out.
 Message graph (`agent/message_graph.py`): the real messages in `messages/real_messages.json` (the mailbox export and
 the voice-note transcripts). Its own form (`MessageReading`) and prompt version (`message-reader-v1`), so the claim
 emails' cached readings stay valid.

@@ -76,7 +76,7 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `GET /api/claims/{claim_no}` | recommendation, each check with its clause and evidence rows; 404 if not found |
 | `GET /api/emails` | the claims mailbox extract |
 | `GET /api/emails/{email_id}` | one inbox email: lines checked, flags, draft reply |
-| `POST /api/emails/check` | a pasted email, checked in memory |
+| `POST /api/emails/check` | a pasted email, checked in memory; each line is also compared with email lines already in the review log, so a reworded resend is caught |
 | `GET /api/inbox/run` | every inbox email in parallel, with totals |
 | `POST /api/reviews` | open the review for a claim or an email line (straight-through claims are recorded at once) |
 | `GET /api/reviews` | claims waiting for a person |
