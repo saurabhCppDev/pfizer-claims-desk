@@ -104,7 +104,7 @@ def list_claims(status: str | None = None, limit: int = 200, with_outcome: bool 
 @app.get("/api/claims/{claim_no}")
 def claim(claim_no: str):
     """Run one claim through the graph: recommendation, each check, and the rows behind it."""
-    result = check_claim(claim_no)
+    result = check_claim(claim_no, log=True)
     return answer(result, status_code=404 if result["claim"] is None else 200)
 
 
@@ -209,7 +209,10 @@ class Decision(BaseModel):
     decision: str                                # approve | reject | hold | ask_stockist
     reviewer: str = ""
     reason: str = ""
-    written_approval: str = ""                   # the Area Manager's, to approve a claim with no invoice (§5.4)
+    written_approval: str = ""                   # the Area Manager's, to approve a claim with no invoice (§5.4);
+                                                 # the Head of Supply Chain's, to approve a return (Schedule 2 §2.5)
+    cnf_verification: str = ""                   # the C&F's result, to approve an unverified register claim (§2.6)
+    confirmed: str = ""                          # what the person confirmed on an email line the tool assumed about
 
 
 class Reopen(BaseModel):
@@ -265,7 +268,7 @@ def audit_log():
 
 AUDIT_COLUMNS = ["decided_at", "ref", "source", "stockist_code", "sku_code", "batch_no", "qty", "claim_value",
                  "register_status", "recommendation", "decision", "override", "reviewer", "reason",
-                 "written_approval", "action",
+                 "written_approval", "cnf_verification", "confirmed", "action",
                  "approved_inr", "blocked_inr", "to_reverse_inr", "failed_checks", "clauses", "evidence",
                  "code_version", "model", "prompt_version", "rules_version", "data_version", "request_id",
                  "status", "reopened_at", "reopened_by", "reopen_reason", "undo"]

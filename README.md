@@ -27,8 +27,9 @@ closed **How to use** panel, and search opens from the search button or `/`.
 
 Also: one page per stockist (`#stockist/STK0007`: orders cut and where that stock is, cover, claims, short-dated
 dispatches); every dispatch below 60% shelf life on the C&F page (flagged, not blocked); and each pending claim's age
-against the 30 days of §5.6, with "Over 30 days" and "Credit now" (past 30 days, every check passed) filters on
-the queue. A claim leaves the queue once its decision is recorded; the register row itself stays `Pending`, because
+against the 30 days of §5.6, with "Over 30 days" and "Clean, over 30 days" (past 30 days, every check passed)
+filters on the queue. Only a claim the C&F has verified is credited (Schedule 2 §2.6 steps 4-5): every pending claim
+has a blank remark, so approving one needs the C&F's result, recorded in the review. A claim leaves the queue once its decision is recorded; the register row itself stays `Pending`, because
 nothing writes to SAP. A decision made by mistake is reopened, not erased: it stays in the decision log marked
 reopened, with who, when and why, and the item comes back to the queue for a person. Each C&F page also shows what its claim remarks evidence (a lookup table on the ten phrases) and what each
 monthly destruction certificate must list; the Money desk adds the inputs for the returns provision; the allocation
@@ -73,15 +74,15 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 |---|---|
 | `GET /api/health` | ok, whether the model key is set, rows loaded |
 | `GET /api/claims?status=Pending` | the claims queue, newest first, without claims that already have a final decision; `with_outcome=true` adds each claim's verdict, first reason and `late_transit_only` (a reject that is only a late breakage or short-supply claim) |
-| `GET /api/claims/{claim_no}` | recommendation, each check with its clause and evidence rows; 404 if not found |
+| `GET /api/claims/{claim_no}` | recommendation, each check with its clause and evidence rows; 404 if not found. Earlier claims on the same stockist and batch count as this tool decided them (the register still says Pending), and email lines in the review log count too |
 | `GET /api/emails` | the claims mailbox extract |
 | `GET /api/emails/{email_id}` | one inbox email: lines checked, flags, draft reply |
 | `POST /api/emails/check` | a pasted email, checked in memory; each line is also compared with email lines already in the review log, so a reworded resend is caught |
 | `GET /api/inbox/run` | every inbox email in parallel, with totals |
-| `POST /api/reviews` | open the review for a claim or an email line (straight-through claims are recorded at once) |
+| `POST /api/reviews` | open the review for a claim or an email line (one that passes every check, and that the C&F has verified if it is a register claim, is recorded at once) |
 | `GET /api/reviews` | claims waiting for a person |
 | `GET /api/reviews/status?thread_id=` | where one review stands |
-| `POST /api/reviews/decision` | a person's decision: approve, reject, hold, ask the stockist; approving a claim with no invoice needs `written_approval`, the Area Manager's written approval naming the claim (§5.4) |
+| `POST /api/reviews/decision` | a person's decision: approve, reject, hold, ask the stockist. Approving needs, where it applies: `written_approval`, the Area Manager's naming the claim for a claim with no invoice (§5.4), or the Head of Supply Chain's for a return to the CDC (Schedule 2 §2.5); `cnf_verification`, the C&F's result for a register claim with a blank remark (§2.6); `confirmed`, what the person confirmed on an email line where the tool assumed the sender, the batch or the packs, naming each value |
 | `POST /api/reviews/reopen` | reopen a decision made by mistake, with a name and a reason: it stays in the log, marked reopened, and the item goes back to a person |
 | `GET /api/audit`, `GET /api/audit.csv` | every decision with its checks, clauses and evidence rows |
 | `GET /api/logs/recent?request_id=` | this instance's recent log lines, for one request or all |

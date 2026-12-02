@@ -66,6 +66,12 @@ RULES = {
         "value": True, "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.6 step 3", "page": 3,
         "text": "Search the register for any earlier claim on the same stockist and batch. "
                 "Neha (20 Nov): a likely repeat must always reach a person."},
+    "TOOL_DECISIONS_COUNT": {
+        "value": True, "status": "assumed", "doc": "Pilot design", "clause": "our default", "page": None,
+        "text": "Nothing writes to the register, so a claim decided in this tool still says Pending there. On a claim's "
+                "own page and in its review, earlier claims on the same stockist and batch are taken as the tool "
+                "decided them: one rejected here no longer counts in the §5.5 total, one approved here counts as "
+                "approved, and email claim lines in the review log count for register claims too."},
     "NO_VALUE_LIMIT": {
         "value": True, "status": "confirmed", "doc": D58, "clause": "Neha Bansal, 20 Nov", "page": None,
         "text": "A value limit doesn't help: a small duplicate is still a wrong payment."},
@@ -117,6 +123,12 @@ RULES = {
         "value": True, "status": "assumed", "doc": "Pilot design", "clause": "our default", "page": None,
         "text": "A claim from an address the mailbox rule can't map to a stockist goes to a person, even if the "
                 "signature names one. Nobody is credited on an unverified sender."},
+    "CONFIRM_WHAT_WAS_ASSUMED": {
+        "value": True, "status": "assumed", "doc": "Pilot design", "clause": "our default", "page": None,
+        "text": "Where the tool assumed something about an email line (who sent it, a batch worked out from our "
+                "invoices, or the packs in a unit the email leaves unclear), approving the line needs the person to "
+                "record what they confirmed, naming the value the checks used. A line the tool couldn't check can't "
+                "be approved: ask the stockist."},
     "MODEL_ONLY_READS": {
         "value": True, "status": "confirmed", "doc": D58, "clause": "Rohan Mehta, 20 Nov", "page": None,
         "text": "A mainstream hosted model may read the extracts for the pilot. It only fills in a form; every "
@@ -167,6 +179,11 @@ RULES = {
         "clause": "Kavita Rao, 22 Nov", "page": None,
         "text": "Return only batches that will still have 60% shelf life after 10 to 14 days in transit, and not "
                 "less than ₹5 lakh per SKU, where another C&F has unmet orders for it."},
+    "RETURN_NEEDS_HEAD_SC": {
+        "value": "Kavita Rao", "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.5", "page": 3,
+        "text": "The RDM may request a return to the CDC; the request needs the approval of the Head of Supply Chain "
+                "(Kavita Rao, CE-BRF-2026-07 §4, page 2). Anyone else approving a return here records her written "
+                "approval."},
     # ---- allocation (Kavita Rao, Vaishali)
     "ALLOCATION_BASIS": {
         "value": 6, "status": "confirmed", "doc": D58, "clause": "Kavita Rao, 20 Nov", "page": None,
@@ -215,6 +232,11 @@ RULES = {
     "VERIFICATION_IN_REMARKS": {
         "value": True, "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.6 step 4", "page": 3,
         "text": "Carry out a physical verification within 10 working days and record the result in the remarks column."},
+    "VERIFIED_BEFORE_CREDIT": {
+        "value": True, "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.6 steps 4-5", "page": 3,
+        "text": "Only the verified claim goes to Commercial Finance for the credit note. A register claim with a blank "
+                "remark hasn't been verified, so approving it needs the C&F's result, recorded in the review: who "
+                "checked, when, and the packs found (327 credited claims were credited in part after verification)."},
     "DESTRUCTION_CERTIFICATE": {
         "value": True, "status": "policy", "doc": CFA, "clause": "Schedule 2 §2.6 step 6, §2.7", "page": 4,
         "text": "Verified stock is held in quarantine until destruction. Expired and claimed stock is destroyed once a "

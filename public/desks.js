@@ -38,9 +38,9 @@ const HOWTO = {
     how: ["Claims come from the register and the claims mailbox. The model only reads emails into a form; it decides nothing.",
       "Code checks every claim: the window from the claim date (§5.2), the invoice is ours (§5.3–5.4), the packs claimed so far against what we invoiced including free (§5.5), and earlier claims on the same batch.",
       "Code recommends approve, recommend reject, or a person, and shows the file, row and clause behind every fact."],
-    do: ["Start with Pending, riskiest first, or Credit now: claims past 30 days that pass every check.",
+    do: ["Start with Pending, riskiest first, or Clean, over 30 days: claims past 30 days that pass every check. Each is credited once the C&F's verification is recorded.",
       "Open a claim. The panel on the right shows how it got there and what happens next.",
-      "Record approval, or Open review and decide with your name (a reason to go against the tool). Made a mistake? Reopen it. Nothing is written to SAP."],
+      "Open review and decide with your name (a reason to go against the tool). Approving asks for what the documents require: the C&F's verification, the Area Manager's written approval, or what you confirmed on an email line. Made a mistake? Reopen it. Nothing is written to SAP."],
   },
   stock: {
     who: "For Kavita Rao, each RDM and Pradip at Hooghly. Each week: which batches to sell first, return or reallocate.",

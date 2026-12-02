@@ -62,10 +62,11 @@ def verify(state: EmailState, config: RunnableConfig) -> dict:
     log = (config.get("configurable") or {}).get("log")     # True: the running review log; a review graph: that one
     if log and code and any(ln["claim"] for ln in lines):
         from agent import review
-        logged = review.email_lines_logged(code, None if log is True else log)
+        logged = review.logged_for(code, None if log is True else log)
         for ln in lines:
             if ln["claim"]:
-                ln["claim"]["earlier_email"] = logged_before(ln["claim"], logged)
+                ln["claim"]["earlier_email"] = logged_before(ln["claim"], logged["email"])
+                ln["claim"]["tool_decisions"] = logged["register"]
     return {"stockist_code": code, "email_checks": [sender_check] + E.email_flags(reading), "lines": lines}
 
 
@@ -134,7 +135,7 @@ def check_line(payload: dict) -> dict:
     decision = R.decide(pre + checks)
     decision["cite"] = [C.cite(x) for x in decision["cite"]]
     return {"results": [{"line_no": ln["line_no"], "as_written": ln["as_written"], "claim": res["claim"],
-                         "checks": pre + checks, "decision": decision}]}
+                         "checks": pre + checks, "decision": decision, "assumed": assumed}]}
 
 
 def no_details(state: EmailState) -> dict:

@@ -29,6 +29,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.store.base import BaseStore
 from langgraph.types import Command, interrupt
 
+import config as C
 from agent import data as D
 from agent import obs
 from agent import rules as R
@@ -94,7 +95,7 @@ def _summary(state: ReviewState) -> dict:
 def triage(state: ReviewState, *, store: BaseStore) -> Command:
     p = state["package"]
     logged = state.get("logged") or time.time()     # orders email claims on one batch (email_lines_logged)
-    needs_person = (bool(state.get("reopened")) or _kind(p) in STOCK_DECISIONS
+    needs_person = (bool(state.get("reopened")) or _kind(p) in STOCK_DECISIONS or bool(_verification_needed(p))
                     or any(c["status"] != R.PASS for c in p.get("checks", [])))
     if p["decision"]["outcome"] == "Approve" and not needs_person:
         auto = {"decision": "approve", "reviewer": "Rules (straight through)",
@@ -114,19 +115,91 @@ def _no_invoice(p: dict) -> bool:
 
 def _written_approval_needed(p: dict) -> dict | None:
     """Approving a claim without an invoice needs the Area Manager's written approval, naming the claim number
-    (§5.4; Neha Bansal, 20 Nov). A claim read from an email has no register number yet, so its note names none."""
+    (§5.4; Neha Bansal, 20 Nov). A claim read from an email has no register number yet, so its note names none.
+    Approving a return to the CDC needs the Head of Supply Chain's (Schedule 2 §2.5), unless she decides it here."""
+    if _kind(p) == "return":
+        head = C.value("RETURN_NEEDS_HEAD_SC")
+        return {"by": "Head of Supply Chain", "unless": head, "claim_no": None, "clause": "Schedule 2 §2.5"}
     if not _no_invoice(p):
         return None
-    return {"claim_no": p["ref"] if p["source"] == "register" else None}
+    return {"by": "Area Manager", "claim_no": p["ref"] if p["source"] == "register" else None, "clause": "§5.4"}
+
+
+def _verification_needed(p: dict) -> dict | None:
+    """A register claim the C&F hasn't verified (a blank remark): only the verified claim goes to Commercial Finance
+    for the credit note (Schedule 2 §2.6 steps 4-5). An email claim's approval already says to credit it once the
+    C&F verifies the goods; a claim already credited raises nothing."""
+    c = p.get("claim") or {}
+    if _kind(p) in STOCK_DECISIONS or p.get("source") != "register" or c.get("status") == "Credited":
+        return None
+    if (c.get("remark_kind") or {}).get("kind", "none") != "none":
+        return None
+    return {"claim_no": p["ref"], "clause": "Schedule 2 §2.6 steps 4-5"}
+
+
+def _confirmations_needed(p: dict) -> list[dict]:
+    """What the tool assumed on an email line, and the value the checks used, which the person's note must name."""
+    if p.get("source") != "email" or not p.get("claim"):
+        return []
+    c, a, out = p["claim"], p.get("assumed") or {}, []
+    if any(ch["check"] == "sender" and ch["status"] != R.PASS for ch in p.get("checks", [])):
+        out.append({"what": "who sent it", "name": c["stockist_code"]})
+    if a.get("batch"):
+        out.append({"what": "the batch, worked out from our invoices", "name": a["batch"]})
+    if a.get("quantity"):
+        out.append({"what": "the packs, from a unit the email leaves unclear", "name": f"{float(c['qty']):g}"})
+    return out
+
+
+def _names(note: str, value: str) -> bool:
+    squash = lambda s: str(s).upper().replace("-", "").replace(" ", "").replace(",", "")
+    return squash(value) in squash(note)
+
+
+def _approval_missing(p: dict, a: dict, who: str) -> str | None:
+    """Why an approval can't be recorded yet, or None. Each condition is one the documents put on the approval."""
+    if p.get("source") == "email" and not p.get("claim"):
+        return ("Nothing on this line could be checked (no batch, product, stockist or quantity the tool could use). "
+                "Ask the stockist, or reject it.")
+    need = _written_approval_needed(p)
+    if need and not (need.get("unless") and _names(who, need["unless"])):
+        note = (a.get("written_approval") or "").strip()
+        if need["by"] == "Head of Supply Chain" and len(note) < MIN_REASON:
+            return (f"A return to the CDC needs the approval of the Head of Supply Chain ({need['unless']}, Schedule 2 "
+                    "§2.5). She can approve it here herself; otherwise record her written approval: when, and where "
+                    "it is kept.")
+        if len(note) < MIN_REASON:
+            return ("This claim has no invoice reference. To approve it, record the Area Manager's written "
+                    "approval: who gave it, when, and where it is kept (§5.4; Neha Bansal, 20 Nov). A phone "
+                    "approval doesn't count.")
+        if need["claim_no"] and not _names(note, need["claim_no"]):
+            return (f"The Area Manager's written approval must name claim {need['claim_no']}. One that doesn't name "
+                    "the claim isn't enough (Neha Bansal, 20 Nov).")
+    if _verification_needed(p) and len((a.get("cnf_verification") or "").strip()) < MIN_REASON:
+        return ("The C&F hasn't recorded its verification of this claim (the remark is blank), and only a verified "
+                "claim goes to Commercial Finance for the credit note (Schedule 2 §2.6 steps 4-5). Record the C&F's "
+                "result: who checked, when, and the packs found.")
+    confirm = _confirmations_needed(p)
+    if confirm:
+        note = (a.get("confirmed") or "").strip()
+        missing = [c for c in confirm if not _names(note, c["name"])]
+        if len(note) < MIN_REASON or missing:
+            items = "; ".join(f"{c['what']} ({c['name']})" for c in (missing or confirm))
+            return (f"The tool assumed something on this line. To approve it, record what you confirmed, naming the "
+                    f"value the checks used: {items}.")
+    return None
 
 
 def human(state: ReviewState) -> dict:
     """Pause here until a reviewer answers. On resume this node runs again from the top, so it does
     nothing before interrupt() (no model call, no write)."""
-    answer = interrupt({"thread_id": state["thread_id"], "recommendation": state["package"]["decision"],
+    p = state["package"]
+    answer = interrupt({"thread_id": state["thread_id"], "recommendation": p["decision"],
                         "error": state.get("error"), "history": state.get("history", []),
-                        "allowed": _allowed(state["package"]),
-                        "needs_written_approval": _written_approval_needed(state["package"])})
+                        "allowed": _allowed(p),
+                        "needs_written_approval": _written_approval_needed(p),
+                        "needs_verification": _verification_needed(p),
+                        "needs_confirmation": _confirmations_needed(p) or None})
     return {"answer": answer}
 
 
@@ -152,17 +225,9 @@ def validate(state: ReviewState) -> Command:
     if (override or decision not in final or decision in NEEDS_REASON) and len(reason) < MIN_REASON:
         why = "going against the tool's recommendation" if override else f"'{allowed[decision]}'"
         return again(f"A reason of at least {MIN_REASON} characters is needed for {why}.")
-    need = _written_approval_needed(state["package"]) if decision == "approve" else None
-    if need:
-        note = (a.get("written_approval") or "").strip()
-        if len(note) < MIN_REASON:
-            return again("This claim has no invoice reference. To approve it, record the Area Manager's written "
-                         "approval: who gave it, when, and where it is kept (§5.4; Neha Bansal, 20 Nov). A phone "
-                         "approval doesn't count.")
-        no = need["claim_no"]
-        if no and no.replace("-", "") not in note.upper().replace("-", "").replace(" ", ""):
-            return again(f"The Area Manager's written approval must name claim {no}. One that doesn't name the claim "
-                         "isn't enough (Neha Bansal, 20 Nov).")
+    missing = _approval_missing(state["package"], a, who) if decision == "approve" else None
+    if missing:
+        return again(missing)
     if decision not in final:                            # hold / ask the stockist: note it, keep the item open
         note = {"decision": allowed[decision], "reviewer": who, "reason": reason, "at": _now()}
         obs.log("review_note", thread_id=state["thread_id"], decision=allowed[decision], reviewer=who)
@@ -178,7 +243,7 @@ def _money(package: dict, decision: str) -> dict:
         if status == "Credited":
             return {"action": "Already credited; nothing more to do.", "approved_inr": 0}
         what = "Log the claim; credit it once the C&F verifies the goods" if package["source"] == "email" else \
-            "Raise the credit note in SAP"
+            "Raise the credit note in SAP for what the C&F verified"
         return {"action": f"{what} ({inr(value)}).", "approved_inr": value}
     if status == "Credited":
         return {"action": f"Reverse {inr(credit)} against the stockist's outstanding balance (§3.3); the RSM tells "
@@ -212,6 +277,7 @@ def _stock_record(state: ReviewState) -> dict:
             "batch_no": i.get("batch_no"), "qty": i.get("qty"), "value": i.get("value"),
             "recommendation": p["decision"]["outcome"], "decision": STOCK_DECISIONS[_kind(p)][a["decision"]],
             "reviewer": a["reviewer"], "reason": a.get("reason", ""), "override": bool(a.get("override")),
+            "written_approval": (a.get("written_approval") or "").strip() if a["decision"] == "approve" else "",
             "history": state.get("history", []), "evidence": evidence,
             "action": ("Offer it only to a stockist who accepts short expiry (§7.1); it can't go back to the CDC."
                        if a["decision"] == "sell_first" and i.get("band") == "below_60" else NEXT_STEP.get(a["decision"], "")),
@@ -235,6 +301,8 @@ def record(state: ReviewState, *, store: BaseStore) -> dict:
            "recommendation": p["decision"]["outcome"], "decision": DECISIONS[a["decision"]],
            "reviewer": a["reviewer"], "reason": a.get("reason", ""), "override": bool(a.get("override")),
            "written_approval": (a.get("written_approval") or "").strip() if a["decision"] == "approve" else "",
+           "cnf_verification": (a.get("cnf_verification") or "").strip() if a["decision"] == "approve" else "",
+           "confirmed": (a.get("confirmed") or "").strip() if a["decision"] == "approve" else "",
            "history": state.get("history", []),
            "failed_checks": [f"{ch['check']}: {ch['detail']}" for ch in p.get("checks", []) if ch["status"] != R.PASS],
            "clauses": sorted({f"{_short(ct['source'])} {ct['where']}" for ch in p.get("checks", [])
@@ -323,9 +391,11 @@ def graph():
 
 
 # ---------- what the API calls
-def package_for_claim(claim_no: str) -> dict | None:
+def package_for_claim(claim_no: str, g=None) -> dict | None:
+    """The claim is checked against the register and against what this log (g, or the running one) already
+    decided: register claims decided here, and email claim lines (TOOL_DECISIONS_COUNT)."""
     from agent.graph import check_claim
-    r = check_claim(claim_no)
+    r = check_claim(claim_no, log=g or True)
     if r["claim"] is None:
         return None
     return D.plain({"ref": r["claim"]["claim_no"], "source": "register", "claim": r["claim"],
@@ -341,7 +411,7 @@ def package_for_email_line(email: dict, line_no: int, g=None, llm=None) -> dict 
         return None
     return D.plain({"ref": f"{email.get('email_id', 'PASTED')}/{line_no}", "source": "email", "claim": line["claim"],
                     "as_written": line["as_written"], "decision": line["decision"], "checks": line["checks"],
-                    "email": r["email"]})
+                    "assumed": line.get("assumed") or {}, "email": r["email"]})
 
 
 def _config(thread_id):
@@ -445,12 +515,22 @@ def email_lines_logged(stockist_code: str, g=None) -> list[dict]:
     """Email claim lines (pasted or from the mailbox) already in the log for one stockist: decided, or waiting for
     a person. A reopened decision has left ("audit",) and is back in ("pending",), so it is counted once. The email
     graph compares a new email line with these, because a pasted claim never reaches the register."""
+    return logged_for(stockist_code, g)["email"]
+
+
+def logged_for(stockist_code: str, g=None) -> dict:
+    """What this log holds for one stockist, in two reads: email claim lines (decided or open) and the register
+    claims already decided here, by claim number. The register still says Pending for those, because nothing
+    writes to it, so the claims graph takes the tool's decision instead (TOOL_DECISIONS_COUNT)."""
     g = g or graph()
-    out = []
-    for ns, state in ((("audit",), "decided"), (("pending",), "open")):
-        out += [i.value | {"state": state}
-                for i in g.store.search(ns, filter={"source": "email", "stockist_code": stockist_code}, limit=1000)]
-    return out
+    decided = [i.value for i in g.store.search(("audit",), filter={"stockist_code": stockist_code}, limit=1000)]
+    status = {"Approve": "Approved", "Reject": "Rejected"}
+    return {"email": [r | {"state": "decided"} for r in decided if r.get("source") == "email"]
+                     + [i.value | {"state": "open"} for i in g.store.search(
+                         ("pending",), filter={"source": "email", "stockist_code": stockist_code}, limit=1000)],
+            "register": {r["ref"]: {"status": status.get(r["decision"], r["decision"]), "reviewer": r.get("reviewer"),
+                                    "decided_at": r.get("decided_at")}
+                         for r in decided if r.get("source") == "register" and r.get("ref")}}
 
 
 def decided_refs(source: str = "register") -> set[str]:

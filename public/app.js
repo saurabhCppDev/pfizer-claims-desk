@@ -174,7 +174,7 @@ function renderToolbar() {
     const rows = Array.isArray(state.data.pending) ? state.data.pending : [];
     const n = (s) => rows.filter((r) => matches(r, s)).length;
     const f = (key, label, ic) => `<button class="filter" data-filter="${key}" aria-pressed="${state.filter === key}">${ic ? icon(ic) : ""}${label}${rows.length ? ` <span class="num">${key === "all" ? rows.length : n(key)}</span>` : ""}</button>`;
-    tb.innerHTML = f("all", "All") + f("Reject", "Reject", "reject") + f("Person", "Person", "person") + f("Escalate", "Escalate", "escalate") + f("Approve", "Approve", "approve") + f("late", "Over 30 days", "escalate") + f("clean", "Credit now", "approve")
+    tb.innerHTML = f("all", "All") + f("Reject", "Reject", "reject") + f("Person", "Person", "person") + f("Escalate", "Escalate", "escalate") + f("Approve", "Approve", "approve") + f("late", "Over 30 days", "escalate") + f("clean", "Clean, over 30 days", "approve")
       + `<label class="sr" for="sort">Sort</label><select id="sort"><option value="risk">Riskiest first</option><option value="value">Highest value</option><option value="newest">Newest</option><option value="oldest">Oldest first</option></select>`;
     $("#sort").value = state.sort;
   } else if (state.view === "inbox") {
@@ -187,7 +187,8 @@ function renderToolbar() {
   }
 }
 
-// "Over 30 days": past the 30 days of §5.6. "Credit now": past 30 days and every check passes (problem #28).
+// "Over 30 days": past the 30 days of §5.6. "Clean, over 30 days": past 30 days and every check passes (problem #28);
+// each still needs the C&F's verification before it is credited (Schedule 2 §2.6).
 const matches = (r, f) => (f === "all" ? true : f === "late" ? r.days_open > 30
   : f === "clean" ? r.days_open > 30 && r.outcome === "Approve" : outcome(r.outcome).short === f);
 const parseDate = (d) => { const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(d || ""); return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : 0; };
@@ -352,8 +353,13 @@ function pathHtml(steps) {
 const pchecks = (checks) => checks.map((c, i) => { const x = STATUS[c.status] || STATUS.person;
   return `<button class="pchk ${x.c}" type="button" data-pchk="${i}" title="Open the ${esc(c.check)} check">${icon(x.i)}${esc(c.check)}</button>`; }).join("");
 
-function personStep(s, outcome) {
+// A register claim the C&F hasn't verified (blank remark) is credited only once its result is recorded (§2.6 steps 4-5).
+const unverified = (c) => !!c && c.row != null && c.status !== "Credited" && ((c.remark_kind || {}).kind || "none") === "none";
+
+function personStep(s, outcome, waitsForCnf) {
   if (!s || s.state === "not_started") {
+    if (outcome === "Approve" && waitsForCnf) return { who: "person", title: "A person records the C&F's verification",
+      body: "Every check passed, but the C&amp;F hasn't recorded its verification. <b>Open review</b>: a person records the C&amp;F's result, then approves.", done: false };
     return outcome === "Approve"
       ? { who: "person", title: "Not recorded yet", body: "Every check passed: <b>Record approval</b> logs it straight through, under the rules.", done: false }
       : { who: "person", title: "A person decides", body: "<b>Open review</b>: it waits for a named person, for days if need be.", done: false };
@@ -376,7 +382,7 @@ function claimSteps(r, s) {
   return [{ who: "code", title: "Found in the register", body: `expiry_claims.csv row ${c.row} · ${esc(c.claim_type)} · ${num(c.qty)} packs` },
     { who: "code", title: `Code ran ${r.checks.length} checks`, body: pchecks(r.checks) },
     { who: "code", title: `Code decided: ${esc(d.outcome)}`, body: `${esc((d.reasons || [])[0] || "")}${r.model_calls === 0 ? " · 0 model calls" : ""}` },
-    personStep(s, d.outcome), nextStep(s)];
+    personStep(s, d.outcome, unverified(c)), nextStep(s)];
 }
 function emailSteps(r, reviews) {
   const m = r.meta || {}, lines = r.lines || [], ec = r.email_checks || [];
@@ -423,6 +429,7 @@ async function openClaim(claimNo) {
     + banner(r.decision) + pathHtml(claimSteps(r, null)) + claimFacts(c, r.decision.money)
     + `<div class="section-title">${icon("steps")}Checks · plain code, each with a test · ${r.model_calls} model calls</div>` + strip(r.checks)
     + footer(r) + `</div><div class="actionbar" id="actionbar"></div>`);
+  $("#actionbar").dataset.unverified = unverified(c) ? "1" : "";
   mountReview($("#actionbar"), { claim_no: c.claim_no }, `register:${c.claim_no}`, r.decision.outcome);
 }
 
@@ -501,7 +508,7 @@ async function openDecisions() {
     + tile("To credit", inr(t.approved_inr), "approved", "approve") + tile("Not paid", inr(t.blocked_inr), "new claims rejected", "reject")
     + tile("To reverse", inr(t.to_reverse_inr), "already credited, rejected (§3.3)", "escalate") + `</div>`
     + (body.records.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Claim</th><th>Tool</th><th>Decision</th><th>By</th><th>Action</th></tr></thead><tbody>${body.records.map((r) =>
-      `<tr><td class="num">${esc(r.decided_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${badge(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? ' <span class="tag assumed">override</span>' : ""}</td><td>${esc(r.reviewer)}</td><td>${esc(r.action)}${r.written_approval ? `<div class="small muted">Area Manager's written approval: ${esc(r.written_approval)}</div>` : ""}</td></tr>`).join("")}</tbody></table></div>`
+      `<tr><td class="num">${esc(r.decided_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${badge(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? ' <span class="tag assumed">override</span>' : ""}</td><td>${esc(r.reviewer)}</td><td>${esc(r.action)}${approvalNotes(r).map((n) => `<div class="small muted">${n}</div>`).join("")}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">${icon("list")}<h2>No decisions yet</h2><p>Open a review from any claim to record one.</p></div>`)
     + ((body.reopened || []).length ? `<div class="section-title">${icon("back")}Reopened · no longer counted above, kept for the record</div>`
       + `<div class="table-wrap"><table class="grid"><thead><tr><th>Reopened</th><th>Claim</th><th>Was</th><th>Reopened by</th><th>Why</th><th>If it was acted on</th></tr></thead><tbody>${body.reopened.map((r) =>
@@ -622,12 +629,12 @@ function renderReview(el, s, recommendation) {
     el.innerHTML = `<div class="inner"><span class="badge ${ok ? "ok-c" : "bad-c"}">${icon(ok ? "approve" : "reject")}Decided: ${esc(r.decision)}</span>`
       + `<span>${esc(r.reviewer)} · ${esc(r.decided_at)} · tool said ${esc(r.recommendation)}${r.override ? " · <b>override</b>" : ""}</span>`
       + `<button class="btn sm" type="button" data-reopen="${esc(s.thread_id)}" style="margin-left:auto" title="Made by mistake? Reopen it with your name and a reason. This decision stays in the log.">${icon("back")}Reopen</button>`
-      + `<span class="muted" style="flex-basis:100%">${esc(r.action)} ${esc(money)}${r.reason ? ` · Reason: ${esc(r.reason)}` : ""}${r.written_approval ? ` · Area Manager's written approval: ${esc(r.written_approval)}` : ""}</span>`
+      + `<span class="muted" style="flex-basis:100%">${esc(r.action)} ${esc(money)}${r.reason ? ` · Reason: ${esc(r.reason)}` : ""}${approvalNotes(r).map((n) => ` · ${n}`).join("")}</span>`
       + (before.length ? `<div class="history">${before.join("<br>")}</div>` : "") + `</div>`;
     return;
   }
   if (s.state !== "awaiting_review") {
-    const approve = recommendation === "Approve", stock = recommendation === "stock";
+    const approve = recommendation === "Approve" && el.dataset.unverified !== "1", stock = recommendation === "stock";
     el.innerHTML = `<div class="inner"><button class="btn primary" data-open-review>${icon(approve ? "approve" : "person")}${approve ? "Record approval" : stock ? "Open decision" : "Open review"}</button>`
       + `<span class="muted small" style="align-self:center">${approve ? "Every check passed: recorded straight through, no waiting." : "Pauses until a named person decides. Saved if the server restarts."}</span></div>`;
     return;
@@ -643,16 +650,41 @@ function renderReview(el, s, recommendation) {
       `<button type="button" class="d-${k}" data-d="${k}" aria-pressed="false">${icon(ic)}${esc(label)}${key ? ` <kbd>${key.toUpperCase()}</kbd>` : ""}</button>`).join("")}</div></div>`
     + `<div class="field"><label for="rv-name-${esc(s.thread_id)}">Your name</label><input id="rv-name-${esc(s.thread_id)}" name="reviewer" value="${esc(who)}" autocomplete="name"></div>`
     + `<div class="field grow"><label for="rv-reason-${esc(s.thread_id)}">Reason <span class="muted">· needed to go against the tool, to hold, or to ask</span></label><textarea id="rv-reason-${esc(s.thread_id)}" name="reason" rows="1"></textarea></div>`
-    + (p.needs_written_approval ? writtenApprovalField(s.thread_id, p.needs_written_approval.claim_no) : "")
+    + (p.needs_written_approval ? writtenApprovalField(s.thread_id, p.needs_written_approval) : "")
+    + (p.needs_verification ? verificationField(s.thread_id) : "")
+    + (p.needs_confirmation ? confirmationField(s.thread_id, p.needs_confirmation) : "")
     + `<button class="btn primary" type="submit">Submit</button></form>`;
 }
 
-// A claim with no invoice reference can be approved only on the Area Manager's written approval naming the claim
-// (§5.4; Neha Bansal, 20 Nov). The server checks it; this field is where the reviewer records it.
-function writtenApprovalField(threadId, claimNo) {
-  const id = `rv-am-${esc(threadId)}`;
+// What an approval needs before the server records it. The server checks each one; these fields are where the
+// reviewer records them. A claim with no invoice reference: the Area Manager's written approval naming the claim
+// (§5.4; Neha Bansal, 20 Nov). A return to the CDC: the Head of Supply Chain's (Schedule 2 §2.5).
+function writtenApprovalField(threadId, need) {
+  const id = `rv-am-${esc(threadId)}`, claimNo = need.claim_no;
+  if (need.by === "Head of Supply Chain") {
+    return `<div class="field grow" style="flex-basis:100%"><label for="${id}">Head of Supply Chain's written approval <span class="muted">· needed to approve a return (Schedule 2 §2.5), unless ${esc(need.unless)} decides it here</span></label>`
+      + `<textarea id="${id}" name="written_approval" rows="1" placeholder="When ${esc(need.unless)} approved it, and where it is kept"></textarea></div>`;
+  }
   return `<div class="field grow" style="flex-basis:100%"><label for="${id}">Area Manager's written approval <span class="muted">· needed to approve: this claim has no invoice reference (§5.4)${claimNo ? ` · must name ${esc(claimNo)}` : ""}</span></label>`
     + `<textarea id="${id}" name="written_approval" rows="1" placeholder="Who approved it, when, and where it is kept${claimNo ? `, naming ${esc(claimNo)}` : ""}"></textarea></div>`;
+}
+// A register claim with a blank remark hasn't been verified by the C&F; only a verified claim is credited (§2.6).
+function verificationField(threadId) {
+  const id = `rv-cnf-${esc(threadId)}`;
+  return `<div class="field grow" style="flex-basis:100%"><label for="${id}">C&amp;F's verification <span class="muted">· needed to approve: the remark is blank, and only a verified claim is credited (Schedule 2 §2.6)</span></label>`
+    + `<textarea id="${id}" name="cnf_verification" rows="1" placeholder="Who checked the goods at the C&amp;F, when, and the packs found"></textarea></div>`;
+}
+// Where the tool assumed something on an email line, the person confirms it, naming the value the checks used.
+function confirmationField(threadId, items) {
+  const id = `rv-conf-${esc(threadId)}`;
+  return `<div class="field grow" style="flex-basis:100%"><label for="${id}">What you confirmed <span class="muted">· needed to approve: ${items.map((i) => `${esc(i.what)} (must name ${esc(i.name)})`).join("; ")}</span></label>`
+    + `<textarea id="${id}" name="confirmed" rows="1" placeholder="How you confirmed it, naming ${items.map((i) => esc(i.name)).join(", ")}"></textarea></div>`;
+}
+function approvalNotes(r) {
+  const by = r.source === "stock" ? "Head of Supply Chain's" : "Area Manager's";
+  return [r.written_approval && `${by} written approval: ${esc(r.written_approval)}`,
+    r.cnf_verification && `C&amp;F's verification: ${esc(r.cnf_verification)}`,
+    r.confirmed && `Confirmed: ${esc(r.confirmed)}`].filter(Boolean);
 }
 
 function reopenForm(threadId) {
@@ -827,7 +859,8 @@ document.addEventListener("submit", async (e) => {
     const slot = form.closest(".actionbar, .review");
     $('button[type="submit"]', form).disabled = true;
     const { body } = await post("/api/reviews/decision", { thread_id: form.dataset.thread, decision: form.dataset.decision, reviewer,
-      reason: String(fd.get("reason") || ""), written_approval: String(fd.get("written_approval") || "") });
+      reason: String(fd.get("reason") || ""), written_approval: String(fd.get("written_approval") || ""),
+      cnf_verification: String(fd.get("cnf_verification") || ""), confirmed: String(fd.get("confirmed") || "") });
     renderReview(slot, body, slot.dataset.recommendation);
     if (body.state === "decided") { toast(`${icon("approve")}Saved: ${esc(body.record.decision)} · ${esc(body.record.ref)}`); refreshAfterDecision(); }
     else if (body.prompt && !body.prompt.error) toast("Noted. The claim stays open.");

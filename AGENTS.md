@@ -30,6 +30,10 @@ A pasted claim never reaches the register, so on an email's own page and in its 
 each line is also compared with email lines already in the review log on the same stockist and batch
 (`review.email_lines_logged`): the repeat check lists them, the quantity total counts them (not rejected ones),
 and a resend keeps its first date. The inbox run, the saved results and the check set leave the log out.
+A register claim's own page and its review (`check_claim(claim_no, log=True)`) read the log the same way
+(`review.logged_for`): earlier register claims count as this tool decided them, since the register still says Pending
+(rejected here: out of the §5.5 total; approved here: listed as approved), and email lines in the log count too
+(TOOL_DECISIONS_COUNT). The queue and the saved results don't, so their verdicts don't change with each decision.
 Message graph (`agent/message_graph.py`): the real messages in `messages/real_messages.json` (the mailbox export and
 the voice-note transcripts). Its own form (`MessageReading`) and prompt version (`message-reader-v1`), so the claim
 emails' cached readings stay valid.
@@ -39,13 +43,19 @@ START -> read (model, cached) -> verify (code: identifiers in the text and the d
 ```
 Review graph (`agent/review.py`): a named person decides anything the rules don't pass straight through.
 ```
-START -> triage --(Approve, every check passed)--> record -> END
+START -> triage --(Approve, every check passed, verified by the C&F)--> record -> END
                 --(otherwise, or reopened)--> human (interrupt) -> validate --(no name / no reason / hold / ask stockist)--> human
                                                              --(approve / reject)--> record -> END
 ```
 Approving a claim with no invoice reference (its checks cite NO_INVOICE_TO_FINANCE) needs `written_approval`: the
 Area Manager's written approval, naming the claim number for a register claim (§5.4; Neha, 20 Nov); validate refuses
-without it and the record keeps it.
+without it and the record keeps it. `review._approval_missing` holds every such condition, each from a document:
+- a register claim with a blank remark hasn't been verified by the C&F, and only a verified claim is credited
+  (Schedule 2 §2.6 steps 4-5): triage never passes it straight through, and approving it needs `cnf_verification`;
+- an email line where the tool assumed the sender, a batch worked out from our invoices, or the packs needs `confirmed`,
+  naming each value the checks used (CONFIRM_WHAT_WAS_ASSUMED); a line the tool couldn't check can't be approved;
+- a return to the CDC needs the Head of Supply Chain (Kavita Rao, Schedule 2 §2.5): her own decision, or her
+  written approval in `written_approval`.
 A decision made by mistake is reopened (`review.reopen`, a name and a reason): it moves from ("audit",) to
 ("reopened",) (stock: ("stock_reopened",)), never deleted, and the thread runs again from triage to a person.
 Network review graph (`agent/network_graph.py`), all plain code, run once per snapshot date and kept in memory:
