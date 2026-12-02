@@ -209,6 +209,7 @@ class Decision(BaseModel):
     decision: str                                # approve | reject | hold | ask_stockist
     reviewer: str = ""
     reason: str = ""
+    written_approval: str = ""                   # the Area Manager's, to approve a claim with no invoice (§5.4)
 
 
 class Reopen(BaseModel):
@@ -263,7 +264,8 @@ def audit_log():
 
 
 AUDIT_COLUMNS = ["decided_at", "ref", "source", "stockist_code", "sku_code", "batch_no", "qty", "claim_value",
-                 "register_status", "recommendation", "decision", "override", "reviewer", "reason", "action",
+                 "register_status", "recommendation", "decision", "override", "reviewer", "reason",
+                 "written_approval", "action",
                  "approved_inr", "blocked_inr", "to_reverse_inr", "failed_checks", "clauses", "evidence",
                  "code_version", "model", "prompt_version", "rules_version", "data_version", "request_id",
                  "status", "reopened_at", "reopened_by", "reopen_reason", "undo"]

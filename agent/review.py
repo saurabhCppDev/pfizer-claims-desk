@@ -106,12 +106,27 @@ def triage(state: ReviewState, *, store: BaseStore) -> Command:
     return Command(goto="human", update={"logged": logged})
 
 
+def _no_invoice(p: dict) -> bool:
+    """A claim without an invoice reference: its checks cite the rule that sends it to Finance."""
+    return _kind(p) not in STOCK_DECISIONS and any(
+        ct.get("rule") == "NO_INVOICE_TO_FINANCE" for ch in p.get("checks", []) for ct in ch.get("cite", []))
+
+
+def _written_approval_needed(p: dict) -> dict | None:
+    """Approving a claim without an invoice needs the Area Manager's written approval, naming the claim number
+    (§5.4; Neha Bansal, 20 Nov). A claim read from an email has no register number yet, so its note names none."""
+    if not _no_invoice(p):
+        return None
+    return {"claim_no": p["ref"] if p["source"] == "register" else None}
+
+
 def human(state: ReviewState) -> dict:
     """Pause here until a reviewer answers. On resume this node runs again from the top, so it does
     nothing before interrupt() (no model call, no write)."""
     answer = interrupt({"thread_id": state["thread_id"], "recommendation": state["package"]["decision"],
                         "error": state.get("error"), "history": state.get("history", []),
-                        "allowed": _allowed(state["package"])})
+                        "allowed": _allowed(state["package"]),
+                        "needs_written_approval": _written_approval_needed(state["package"])})
     return {"answer": answer}
 
 
@@ -137,6 +152,17 @@ def validate(state: ReviewState) -> Command:
     if (override or decision not in final or decision in NEEDS_REASON) and len(reason) < MIN_REASON:
         why = "going against the tool's recommendation" if override else f"'{allowed[decision]}'"
         return again(f"A reason of at least {MIN_REASON} characters is needed for {why}.")
+    need = _written_approval_needed(state["package"]) if decision == "approve" else None
+    if need:
+        note = (a.get("written_approval") or "").strip()
+        if len(note) < MIN_REASON:
+            return again("This claim has no invoice reference. To approve it, record the Area Manager's written "
+                         "approval: who gave it, when, and where it is kept (§5.4; Neha Bansal, 20 Nov). A phone "
+                         "approval doesn't count.")
+        no = need["claim_no"]
+        if no and no.replace("-", "") not in note.upper().replace("-", "").replace(" ", ""):
+            return again(f"The Area Manager's written approval must name claim {no}. One that doesn't name the claim "
+                         "isn't enough (Neha Bansal, 20 Nov).")
     if decision not in final:                            # hold / ask the stockist: note it, keep the item open
         note = {"decision": allowed[decision], "reviewer": who, "reason": reason, "at": _now()}
         obs.log("review_note", thread_id=state["thread_id"], decision=allowed[decision], reviewer=who)
@@ -208,6 +234,7 @@ def record(state: ReviewState, *, store: BaseStore) -> dict:
            "claim_date": c.get("claim_date"), "claim_type": c.get("claim_type"), "logged": state.get("logged") or time.time(),
            "recommendation": p["decision"]["outcome"], "decision": DECISIONS[a["decision"]],
            "reviewer": a["reviewer"], "reason": a.get("reason", ""), "override": bool(a.get("override")),
+           "written_approval": (a.get("written_approval") or "").strip() if a["decision"] == "approve" else "",
            "history": state.get("history", []),
            "failed_checks": [f"{ch['check']}: {ch['detail']}" for ch in p.get("checks", []) if ch["status"] != R.PASS],
            "clauses": sorted({f"{_short(ct['source'])} {ct['where']}" for ch in p.get("checks", [])

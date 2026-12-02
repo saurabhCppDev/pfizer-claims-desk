@@ -81,7 +81,7 @@ checks/           check set: hand_check.py (independent), check_set.csv, run_che
 | `POST /api/reviews` | open the review for a claim or an email line (straight-through claims are recorded at once) |
 | `GET /api/reviews` | claims waiting for a person |
 | `GET /api/reviews/status?thread_id=` | where one review stands |
-| `POST /api/reviews/decision` | a person's decision: approve, reject, hold, ask the stockist |
+| `POST /api/reviews/decision` | a person's decision: approve, reject, hold, ask the stockist; approving a claim with no invoice needs `written_approval`, the Area Manager's written approval naming the claim (§5.4) |
 | `POST /api/reviews/reopen` | reopen a decision made by mistake, with a name and a reason: it stays in the log, marked reopened, and the item goes back to a person |
 | `GET /api/audit`, `GET /api/audit.csv` | every decision with its checks, clauses and evidence rows |
 | `GET /api/logs/recent?request_id=` | this instance's recent log lines, for one request or all |

@@ -43,6 +43,9 @@ START -> triage --(Approve, every check passed)--> record -> END
                 --(otherwise, or reopened)--> human (interrupt) -> validate --(no name / no reason / hold / ask stockist)--> human
                                                              --(approve / reject)--> record -> END
 ```
+Approving a claim with no invoice reference (its checks cite NO_INVOICE_TO_FINANCE) needs `written_approval`: the
+Area Manager's written approval, naming the claim number for a register claim (§5.4; Neha, 20 Nov); validate refuses
+without it and the record keeps it.
 A decision made by mistake is reopened (`review.reopen`, a name and a reason): it moves from ("audit",) to
 ("reopened",) (stock: ("stock_reopened",)), never deleted, and the thread runs again from triage to a person.
 Network review graph (`agent/network_graph.py`), all plain code, run once per snapshot date and kept in memory:

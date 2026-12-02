@@ -501,7 +501,7 @@ async function openDecisions() {
     + tile("To credit", inr(t.approved_inr), "approved", "approve") + tile("Not paid", inr(t.blocked_inr), "new claims rejected", "reject")
     + tile("To reverse", inr(t.to_reverse_inr), "already credited, rejected (§3.3)", "escalate") + `</div>`
     + (body.records.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Claim</th><th>Tool</th><th>Decision</th><th>By</th><th>Action</th></tr></thead><tbody>${body.records.map((r) =>
-      `<tr><td class="num">${esc(r.decided_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${badge(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? ' <span class="tag assumed">override</span>' : ""}</td><td>${esc(r.reviewer)}</td><td>${esc(r.action)}</td></tr>`).join("")}</tbody></table></div>`
+      `<tr><td class="num">${esc(r.decided_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${badge(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? ' <span class="tag assumed">override</span>' : ""}</td><td>${esc(r.reviewer)}</td><td>${esc(r.action)}${r.written_approval ? `<div class="small muted">Area Manager's written approval: ${esc(r.written_approval)}</div>` : ""}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">${icon("list")}<h2>No decisions yet</h2><p>Open a review from any claim to record one.</p></div>`)
     + ((body.reopened || []).length ? `<div class="section-title">${icon("back")}Reopened · no longer counted above, kept for the record</div>`
       + `<div class="table-wrap"><table class="grid"><thead><tr><th>Reopened</th><th>Claim</th><th>Was</th><th>Reopened by</th><th>Why</th><th>If it was acted on</th></tr></thead><tbody>${body.reopened.map((r) =>
@@ -622,7 +622,7 @@ function renderReview(el, s, recommendation) {
     el.innerHTML = `<div class="inner"><span class="badge ${ok ? "ok-c" : "bad-c"}">${icon(ok ? "approve" : "reject")}Decided: ${esc(r.decision)}</span>`
       + `<span>${esc(r.reviewer)} · ${esc(r.decided_at)} · tool said ${esc(r.recommendation)}${r.override ? " · <b>override</b>" : ""}</span>`
       + `<button class="btn sm" type="button" data-reopen="${esc(s.thread_id)}" style="margin-left:auto" title="Made by mistake? Reopen it with your name and a reason. This decision stays in the log.">${icon("back")}Reopen</button>`
-      + `<span class="muted" style="flex-basis:100%">${esc(r.action)} ${esc(money)}${r.reason ? ` · Reason: ${esc(r.reason)}` : ""}</span>`
+      + `<span class="muted" style="flex-basis:100%">${esc(r.action)} ${esc(money)}${r.reason ? ` · Reason: ${esc(r.reason)}` : ""}${r.written_approval ? ` · Area Manager's written approval: ${esc(r.written_approval)}` : ""}</span>`
       + (before.length ? `<div class="history">${before.join("<br>")}</div>` : "") + `</div>`;
     return;
   }
@@ -643,7 +643,16 @@ function renderReview(el, s, recommendation) {
       `<button type="button" class="d-${k}" data-d="${k}" aria-pressed="false">${icon(ic)}${esc(label)}${key ? ` <kbd>${key.toUpperCase()}</kbd>` : ""}</button>`).join("")}</div></div>`
     + `<div class="field"><label for="rv-name-${esc(s.thread_id)}">Your name</label><input id="rv-name-${esc(s.thread_id)}" name="reviewer" value="${esc(who)}" autocomplete="name"></div>`
     + `<div class="field grow"><label for="rv-reason-${esc(s.thread_id)}">Reason <span class="muted">· needed to go against the tool, to hold, or to ask</span></label><textarea id="rv-reason-${esc(s.thread_id)}" name="reason" rows="1"></textarea></div>`
+    + (p.needs_written_approval ? writtenApprovalField(s.thread_id, p.needs_written_approval.claim_no) : "")
     + `<button class="btn primary" type="submit">Submit</button></form>`;
+}
+
+// A claim with no invoice reference can be approved only on the Area Manager's written approval naming the claim
+// (§5.4; Neha Bansal, 20 Nov). The server checks it; this field is where the reviewer records it.
+function writtenApprovalField(threadId, claimNo) {
+  const id = `rv-am-${esc(threadId)}`;
+  return `<div class="field grow" style="flex-basis:100%"><label for="${id}">Area Manager's written approval <span class="muted">· needed to approve: this claim has no invoice reference (§5.4)${claimNo ? ` · must name ${esc(claimNo)}` : ""}</span></label>`
+    + `<textarea id="${id}" name="written_approval" rows="1" placeholder="Who approved it, when, and where it is kept${claimNo ? `, naming ${esc(claimNo)}` : ""}"></textarea></div>`;
 }
 
 function reopenForm(threadId) {
@@ -817,7 +826,8 @@ document.addEventListener("submit", async (e) => {
     if (!form.dataset.decision) return toast("Choose a decision first.");
     const slot = form.closest(".actionbar, .review");
     $('button[type="submit"]', form).disabled = true;
-    const { body } = await post("/api/reviews/decision", { thread_id: form.dataset.thread, decision: form.dataset.decision, reviewer, reason: String(fd.get("reason") || "") });
+    const { body } = await post("/api/reviews/decision", { thread_id: form.dataset.thread, decision: form.dataset.decision, reviewer,
+      reason: String(fd.get("reason") || ""), written_approval: String(fd.get("written_approval") || "") });
     renderReview(slot, body, slot.dataset.recommendation);
     if (body.state === "decided") { toast(`${icon("approve")}Saved: ${esc(body.record.decision)} · ${esc(body.record.ref)}`); refreshAfterDecision(); }
     else if (body.prompt && !body.prompt.error) toast("Noted. The claim stays open.");

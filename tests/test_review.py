@@ -8,6 +8,7 @@ from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.store.memory import InMemoryStore
 from langgraph.store.sqlite import SqliteStore
 
+import config as C
 from agent import review as V
 
 
@@ -103,6 +104,45 @@ def test_a_reopened_claim_is_decided_again_with_the_reopening_in_its_history(g):
     assert s["record"]["history"][0]["decision"] == "Reopened (was Approve)"
     t = V.audit(g)["totals"]
     assert t["decisions"] == 1 and t["reopened"] == 1 and t["approved_inr"] == 0
+
+
+NO_INVOICE = "CLM-2607-02976"                     # pending, no invoice reference, batch invoiced to the stockist
+
+
+def test_approving_a_claim_without_an_invoice_needs_the_area_managers_written_approval(g):
+    s = open_review(g, NO_INVOICE)
+    assert s["state"] == "awaiting_review" and s["prompt"]["needs_written_approval"] == {"claim_no": NO_INVOICE}
+    tid, who = s["thread_id"], {"decision": "approve", "reviewer": "Neha Bansal"}
+    s = V.decide(tid, who, g)
+    assert s["state"] == "awaiting_review" and "no invoice reference" in s["prompt"]["error"]
+    s = V.decide(tid, who | {"written_approval": "R. Singh, AM North, email of 28 Nov"}, g)    # names no claim
+    assert s["state"] == "awaiting_review" and f"must name claim {NO_INVOICE}" in s["prompt"]["error"]
+    s = V.decide(tid, who | {"written_approval": f"R. Singh, AM North, email of 28 Nov approving {NO_INVOICE}"}, g)
+    assert s["state"] == "decided" and s["record"]["written_approval"].endswith(NO_INVOICE)
+    assert V.audit(g)["records"][0]["written_approval"].startswith("R. Singh")
+
+
+def test_rejecting_a_claim_without_an_invoice_needs_no_written_approval(g):
+    tid = open_review(g, NO_INVOICE)["thread_id"]
+    s = V.decide(tid, {"decision": "reject", "reviewer": "Neha Bansal"}, g)
+    assert s["state"] == "decided" and s["record"]["written_approval"] == ""
+
+
+def test_a_claim_with_an_invoice_asks_for_no_written_approval(g):
+    s = open_review(g, "CLM-2510-00923")
+    assert s["prompt"]["needs_written_approval"] is None
+
+
+def test_an_email_claim_without_an_invoice_needs_a_written_approval_but_no_claim_number(g):
+    pkg = {"ref": "PASTED-noinv/1", "source": "email", "decision": {"outcome": "Needs a person"},
+           "checks": [{"check": "invoice", "status": "person", "detail": "No invoice reference, so Finance decides.",
+                       "cite": [C.cite("NO_INVOICE_TO_FINANCE")], "evidence": []}],
+           "claim": {"stockist_code": "STK0019", "batch_no": "C2620417", "qty": 10.0, "claim_value": 100.0}}
+    s = V.start(pkg, g)
+    assert s["prompt"]["needs_written_approval"] == {"claim_no": None}
+    s = V.decide(s["thread_id"], {"decision": "approve", "reviewer": "Neha Bansal",
+                                  "written_approval": "R. Singh, AM North, email of 28 Nov"}, g)
+    assert s["state"] == "decided"
 
 
 def test_paused_review_survives_a_restart(tmp_path):
