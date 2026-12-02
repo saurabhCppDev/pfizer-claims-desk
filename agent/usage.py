@@ -1,6 +1,6 @@
 """A daily cap on real model calls, so a stray script or a busy demo cannot use up the free model's quota.
 
-MODEL_CALLS_PER_DAY (env, default 40). Counted per UTC day in the review store (Postgres on Vercel, so all
+MODEL_CALLS_PER_DAY (env, default 200). Counted per UTC day in the review store (Postgres on Vercel, so all
 instances share the count); if the store is unavailable, counted in memory on this instance. Emails already
 read come from the cache and never count.
 """
@@ -20,9 +20,9 @@ class OverCap(PermissionError):
 
 def cap() -> int:
     try:
-        return int(os.getenv("MODEL_CALLS_PER_DAY", "40"))
+        return int(os.getenv("MODEL_CALLS_PER_DAY", "200"))
     except ValueError:
-        return 40
+        return 200
 
 
 def _today() -> str:

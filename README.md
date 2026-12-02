@@ -120,7 +120,7 @@ model; if it doesn't match, the app ignores it and computes live. Rebuild it wit
   version, a fingerprint of the policy numbers in `config.py`, and a fingerprint of the CSVs in `data/`. The
   audit CSV has them as columns, so any past decision can be traced to what produced it.
 - **Health:** `/api/health` shows versions, review store, model calls today against the cap, and tracing on/off.
-- **Daily cap:** `MODEL_CALLS_PER_DAY` (default 40) real model calls per UTC day, counted in the review store.
+- **Daily cap:** `MODEL_CALLS_PER_DAY` (default 200) real model calls per UTC day, counted in the review store.
 - **LangSmith (optional):** set `LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY` and `LANGSMITH_PROJECT` in Vercel.
   Every graph run is traced with its steps, inputs and outputs, tagged with the request id and versions. A request
   that called the model waits until its traces are sent; the rest send them in the background, so a person deciding a
