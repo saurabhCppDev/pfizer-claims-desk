@@ -31,9 +31,13 @@ def test_type_comes_from_dates_not_label():
     assert "dates make it 'Expired'" in day_after["notes"][0]
 
 
-def test_unknown_expiry_is_escalated_not_rejected():
+def old_data(check):
+    return "PREDATES_DATA_TO_PERSON" in [c["rule"] for c in check["cite"]]
+
+
+def test_unknown_expiry_goes_to_a_person_not_rejected():
     r = R.window_check("Expired", date(2024, 7, 1), expiry=None)
-    assert r["status"] == R.ESCALATE
+    assert r["status"] == R.PERSON and old_data(r) and "batch predates the data" in r["detail"]
 
 
 def test_resent_claim_is_judged_on_original_date():
@@ -72,9 +76,9 @@ def test_transit_claim_without_invoice_goes_to_person():
     assert "NO_INVOICE_TO_FINANCE" in [c["rule"] for c in r["cite"]]
 
 
-def test_transit_claim_on_old_invoice_is_escalated():
+def test_transit_claim_on_old_invoice_goes_to_a_person():
     r = R.window_check("Short supply", INV, invoice_predates_data=True)
-    assert r["status"] == R.ESCALATE
+    assert r["status"] == R.PERSON and old_data(r)
 
 
 # ---- §5.3 / §5.4 invoice
@@ -95,8 +99,9 @@ def test_no_invoice_reference_always_needs_a_person():
     assert "was NOT invoiced" in inv(ref="", batch_invoiced_to_stockist=False)["detail"]
 
 
-def test_invoice_before_april_2024_is_escalated():
-    assert inv(predates_data=True)["status"] == R.ESCALATE
+def test_invoice_before_april_2024_goes_to_a_person():
+    r = inv(predates_data=True)
+    assert r["status"] == R.PERSON and old_data(r)
 
 
 def test_wrong_invoice_fails():
@@ -113,7 +118,8 @@ def test_quantity_at_limit_passes_one_over_fails():
 
 def test_batch_never_sold_to_stockist_fails_unless_it_predates_sales():
     assert R.quantity_check(10, 0, supplied=None, batch_predates_sales=False)["status"] == R.FAIL
-    assert R.quantity_check(10, 0, supplied=None, batch_predates_sales=True)["status"] == R.ESCALATE
+    r = R.quantity_check(10, 0, supplied=None, batch_predates_sales=True)
+    assert r["status"] == R.PERSON and old_data(r)
 
 
 # ---- repeat
@@ -135,9 +141,16 @@ def ck(status):
 
 def test_decide_precedence():
     assert R.decide([ck("pass")] * 4)["outcome"] == "Approve"
-    assert R.decide([ck("pass"), ck("escalate")])["outcome"].startswith("Escalate")
-    assert R.decide([ck("escalate"), ck("person")])["outcome"] == "Needs a person"
+    assert R.decide([ck("pass"), ck("person")])["outcome"] == "Needs a person"
     assert R.decide([ck("person"), ck("fail")])["outcome"] == "Recommend reject"
+
+
+def test_data_older_than_the_extracts_goes_to_a_person_and_cites_why():
+    old = R.invoice_check("INV/W01/2302/002323", predates_data=True, invoice_found=False, stockist_on_invoice=False,
+                          batch_on_invoice=False, batch_invoiced_to_stockist=False)
+    d = R.decide([ck("pass"), old])
+    assert d["outcome"] == "Needs a person" and "PREDATES_DATA_TO_PERSON" in d["cite"]
+    assert "PREDATES_DATA_TO_PERSON" not in R.decide([ck("pass"), ck("person")])["cite"]
 
 
 def test_every_rule_cites_a_source():

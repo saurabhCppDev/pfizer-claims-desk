@@ -1,6 +1,6 @@
 # Check set results
 
-Run 02-12-2026 23:12. Expected answers were worked out from the raw rows by `checks/hand_check.py` (imports nothing from the tool); see `hand_checks.md`. No model calls: emails come from the parse cache.
+Run 03-12-2026 19:36. Expected answers were worked out from the raw rows by `checks/hand_check.py` (imports nothing from the tool); see `hand_checks.md`. No model calls: emails come from the parse cache.
 
 ## Check set (20 records)
 
@@ -14,7 +14,7 @@ Run 02-12-2026 23:12. Expected answers were worked out from the raw rows by `che
 | C04 | CLM-2510-04216 | Recommend reject | Recommend reject | right |  |
 | C05 | CLM-2510-04398 | Needs a person | Needs a person | right |  |
 | C06 | CLM-2605-04488 | Needs a person | Needs a person | right |  |
-| C07 | CLM-2407-03249 | Escalate: data predates the extract | Escalate: data predates the extract | right |  |
+| C07 | CLM-2407-03249 | Needs a person | Needs a person | right |  |
 | C08 | CLM-2607-02627 | Approve | Approve | right |  |
 | C09 | CLM-2510-01222 | Needs a person | Needs a person | right |  |
 | C10 | CLM-2606-02423 | Approve | Approve | right |  |
@@ -43,7 +43,7 @@ Run 02-12-2026 23:12. Expected answers were worked out from the raw rows by `che
 
 ## Whole pending queue
 
-360 pending claims checked in 3.1s (plain code, no model).
+360 pending claims checked in 12.0s (plain code, no model).
 
 | Outcome | Claims | Value |
 |---|---|---|

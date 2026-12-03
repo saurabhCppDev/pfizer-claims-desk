@@ -6,7 +6,7 @@ One LangGraph system, four desks, each for a named user with a weekly decision, 
 
 - **Claims** (Neha Bansal's Commercial Finance team): checks each stockist claim against the returns policy
   (CO-POL-014 v4.2) and our sales before a credit note is raised. Recommends **Approve**, **Recommend reject** (a
-  person confirms), **Needs a person**, or **Escalate** (data older than the extracts).
+  person confirms) or **Needs a person** (including data older than the extracts, which is never rejected).
 - **Stock** (Kavita Rao, each RDM, Pradip at Hooghly): every batch at each C&F by shelf life, the weekly early
   warning below 70%, return-to-CDC candidates, the FEFO test by month, the oldest-batch pick list for Hooghly, and
   allocation shares against current demand. Each stock action is decided by a named person.

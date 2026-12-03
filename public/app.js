@@ -21,16 +21,15 @@ const setTitle = (t) => { document.title = t ? `${t} · Channel desk` : TITLE; }
 const OUTCOMES = {
   "Recommend reject": { c: "bad-c", i: "reject", short: "Reject", rank: 0 },
   "Needs a person": { c: "warn-c", i: "person", short: "Person", rank: 1 },
-  "Escalate: data predates the extract": { c: "info-c", i: "escalate", short: "Escalate", rank: 2 },
   "Approve": { c: "ok-c", i: "approve", short: "Approve", rank: 3 },
   "Not found": { c: "neutral-c", i: "alert", short: "Not found", rank: 4 },
 };
 const STATUS = {
   pass: { c: "st-pass", i: "approve", label: "Pass" }, fail: { c: "st-fail", i: "reject", label: "Fail" },
-  person: { c: "st-person", i: "person", label: "Person" }, escalate: { c: "st-escalate", i: "escalate", label: "Escalate" },
+  person: { c: "st-person", i: "person", label: "Person" },
 };
 const DECISIONS = [["approve", "Approve", "a", "approve"], ["reject", "Reject", "r", "reject"],
-                   ["hold", "Hold", "h", "escalate"], ["ask_stockist", "Ask stockist", "s", "mail"]];
+                   ["hold", "Hold", "h", "clock"], ["ask_stockist", "Ask stockist", "s", "mail"]];
 const outcome = (o) => OUTCOMES[o] || { c: "neutral-c", i: "alert", short: o || "?", rank: 9 };
 const badge = (o, short = true) => { const x = outcome(o); return `<span class="badge ${x.c}">${icon(x.i)}${esc(short ? x.short : o)}</span>`; };
 
@@ -174,7 +173,7 @@ function renderToolbar() {
     const rows = Array.isArray(state.data.pending) ? state.data.pending : [];
     const n = (s) => rows.filter((r) => matches(r, s)).length;
     const f = (key, label, ic) => `<button class="filter" data-filter="${key}" aria-pressed="${state.filter === key}">${ic ? icon(ic) : ""}${label}${rows.length ? ` <span class="num">${key === "all" ? rows.length : n(key)}</span>` : ""}</button>`;
-    tb.innerHTML = f("all", "All") + f("Reject", "Reject", "reject") + f("Person", "Person", "person") + f("Escalate", "Escalate", "escalate") + f("Approve", "Approve", "approve") + f("late", "Over 30 days", "escalate") + f("clean", "Clean, over 30 days", "approve")
+    tb.innerHTML = f("all", "All") + f("Reject", "Reject", "reject") + f("Person", "Person", "person") + f("Approve", "Approve", "approve") + f("late", "Over 30 days", "clock") + f("clean", "Clean, over 30 days", "approve")
       + `<label class="sr" for="sort">Sort</label><select id="sort"><option value="risk">Riskiest first</option><option value="value">Highest value</option><option value="newest">Newest</option><option value="oldest">Oldest first</option></select>`;
     $("#sort").value = state.sort;
   } else if (state.view === "inbox") {
@@ -506,7 +505,7 @@ async function openDecisions() {
     + `<div class="right"><a class="btn sm" href="/api/audit.csv">${icon("download")}Audit log (CSV)</a></div></div>`
     + `<div class="kpis">${tile("Decisions", t.decisions, `${t.agreed_with_tool} agreed with the tool · ${t.overrides} overrides${t.reopened ? ` · ${t.reopened} reopened` : ""}`, "list")}`
     + tile("To credit", inr(t.approved_inr), "approved", "approve") + tile("Not paid", inr(t.blocked_inr), "new claims rejected", "reject")
-    + tile("To reverse", inr(t.to_reverse_inr), "already credited, rejected (§3.3)", "escalate") + `</div>`
+    + tile("To reverse", inr(t.to_reverse_inr), "already credited, rejected (§3.3)", "clock") + `</div>`
     + (body.records.length ? `<div class="table-wrap"><table class="grid"><thead><tr><th>When</th><th>Claim</th><th>Tool</th><th>Decision</th><th>By</th><th>Action</th></tr></thead><tbody>${body.records.map((r) =>
       `<tr><td class="num">${esc(r.decided_at)}</td><td><a class="link mono" href="#review/${esc(r.thread_id)}">${esc(r.ref)}</a></td><td>${badge(r.recommendation)}</td><td>${esc(r.decision)}${r.override ? ' <span class="tag assumed">override</span>' : ""}</td><td>${esc(r.reviewer)}</td><td>${esc(r.action)}${approvalNotes(r).map((n) => `<div class="small muted">${n}</div>`).join("")}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="empty">${icon("list")}<h2>No decisions yet</h2><p>Open a review from any claim to record one.</p></div>`)
@@ -642,7 +641,7 @@ function renderReview(el, s, recommendation) {
   const p = s.prompt || {};
   const who = store.get("reviewer") || "";
   const stockKeys = p.allowed && !("ask_stockist" in p.allowed);
-  const choices = stockKeys ? Object.entries(p.allowed).map(([k, label]) => [k, label, "", { hold: "escalate", cannot: "reject", reject: "reject" }[k] || "approve"]) : DECISIONS;
+  const choices = stockKeys ? Object.entries(p.allowed).map(([k, label]) => [k, label, "", { hold: "clock", cannot: "reject", reject: "reject" }[k] || "approve"]) : DECISIONS;
   el.innerHTML = `<form class="inner decide" data-thread="${esc(s.thread_id)}" data-suggested="${esc((p.recommendation || {}).suggested || "")}" data-labels="${esc(JSON.stringify(p.allowed || {}))}">`
     + (p.error ? `<div class="form-error" role="alert">${icon("alert")}${esc(p.error)}</div>` : "")
     + ((p.history || []).length ? `<div class="history">${p.history.map((h) => `${esc(h.at)} · ${esc(h.decision)} by ${esc(h.reviewer)}: ${esc(h.reason)}`).join("<br>")}</div>` : "")

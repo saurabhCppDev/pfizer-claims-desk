@@ -3,14 +3,14 @@
 Each rule returns a check: {check, status, detail, cite, notes}. status is one of:
   pass      - the rule holds
   fail      - the rule is broken: recommend reject, citing the clause (a person confirms)
-  person    - a person must look (no invoice reference, likely repeat)
-  escalate  - the data needed is older than the extracts (never a reject)
+  person    - a person must look (no invoice reference, likely repeat, or the data needed is older than the
+              extracts: "batch predates the data", never a reject)
 """
 from datetime import date
 
 import config as C
 
-PASS, FAIL, PERSON, ESCALATE = "pass", "fail", "person", "escalate"
+PASS, FAIL, PERSON = "pass", "fail", "person"
 EXPIRY_TYPES = {"Near expiry", "Expired"}
 TRANSIT_TYPES = {"Breakage in transit", "Short supply"}
 
@@ -34,8 +34,8 @@ def window_check(claim_type: str, claim_date: date, expiry: date | None = None,
 
     if claim_type in EXPIRY_TYPES:
         if expiry is None:
-            return _check("window", ESCALATE, "Batch is not in the batch master, so its expiry is unknown: "
-                          "batch predates the data.", ["BATCH_DATA_START", "PREDATES_DATA_ESCALATE"], notes)
+            return _check("window", PERSON, "Batch is not in the batch master, so its expiry is unknown: "
+                          "batch predates the data.", ["BATCH_DATA_START", "PREDATES_DATA_TO_PERSON"], notes)
         before, after = C.value("NE_WINDOW_DAYS_BEFORE_EXPIRY"), C.value("EXPIRED_WINDOW_DAYS_AFTER_EXPIRY")
         d = (judged_on - expiry).days
         by_dates = "Near expiry" if d <= 0 else "Expired"
@@ -57,8 +57,9 @@ def window_check(claim_type: str, claim_date: date, expiry: date | None = None,
             return _check("window", PERSON, "No invoice reference, so the 7-day window from the invoice can't be "
                           "measured.", ["TRANSIT_CLAIM_WINDOW_DAYS", "NO_INVOICE_TO_FINANCE"], notes)
         if invoice_predates_data or invoice_date is None:
-            return _check("window", ESCALATE, "Invoice date is not in the sales extract.",
-                          ["TRANSIT_CLAIM_WINDOW_DAYS", "SALES_DATA_START"], notes)
+            return _check("window", PERSON, "Invoice date is not in the sales extract.",
+                          ["TRANSIT_CLAIM_WINDOW_DAYS", "SALES_DATA_START"]
+                          + (["PREDATES_DATA_TO_PERSON"] if invoice_predates_data else []), notes)
         d = (judged_on - invoice_date).days
         if d > limit:
             if long_transit:
@@ -83,8 +84,8 @@ def invoice_check(ref: str, predates_data: bool, invoice_found: bool, stockist_o
                       "invoiced. It can pass only with a written Area Manager approval naming the claim number.",
                       ["NO_INVOICE_TO_FINANCE", "NO_INVOICE_CONDITIONS", "INVOICE_REQUIRED"])
     if predates_data:
-        return _check("invoice", ESCALATE, f"Invoice {ref} is from before April 2024, outside the sales extract.",
-                      ["SALES_DATA_START", "PREDATES_DATA_ESCALATE"])
+        return _check("invoice", PERSON, f"Invoice {ref} is from before April 2024, outside the sales extract.",
+                      ["SALES_DATA_START", "PREDATES_DATA_TO_PERSON"])
     if not invoice_found:
         return _check("invoice", FAIL, f"Invoice {ref} is not in our billing.", ["INVOICE_REQUIRED"])
     if not stockist_on_invoice:
@@ -102,8 +103,9 @@ def quantity_check(this_qty: float, claimed_before: float, supplied: float | Non
     total = claimed_before + this_qty
     if supplied is None or supplied == 0:
         if batch_predates_sales:
-            return _check("quantity", ESCALATE, "No sales of this batch to this stockist in the extract; the batch "
-                          "may have been invoiced before April 2024.", cites + ["SALES_DATA_START"])
+            return _check("quantity", PERSON, "No sales of this batch to this stockist in the extract; the batch "
+                          "may have been invoiced before April 2024.",
+                          cites + ["SALES_DATA_START", "PREDATES_DATA_TO_PERSON"])
         return _check("quantity", FAIL, "This batch was never invoiced to this stockist.", cites)
     detail = (f"{total:,.0f} packs claimed on this batch so far ({this_qty:,.0f} now + {claimed_before:,.0f} "
               f"earlier) against {supplied:,.0f} packs invoiced including free.")
@@ -131,19 +133,17 @@ def repeat_check(earlier: list[dict], this_qty: float | None = None) -> dict:
 
 def decide(checks: list[dict]) -> dict:
     """Straight through only if every check passes (Neha, 20 Nov). Any failure: recommend reject, a person
-    confirms. Otherwise a person looks; data older than the extract is escalated, never rejected."""
+    confirms. Otherwise a person looks, including when the data is older than the extracts (never a reject)."""
     failed = [c for c in checks if c["status"] == FAIL]
     person = [c for c in checks if c["status"] == PERSON]
-    escal = [c for c in checks if c["status"] == ESCALATE]
+    old_data = any(x["rule"] == "PREDATES_DATA_TO_PERSON" for c in person for x in c.get("cite", []))
     if failed:
         return {"outcome": "Recommend reject", "decided_by": "A person confirms (Commercial Finance)",
                 "reasons": [c["detail"] for c in failed], "cite": ["PERSON_MAY_REJECT"]}
     if person:
         return {"outcome": "Needs a person", "decided_by": "Commercial Finance",
-                "reasons": [c["detail"] for c in person + escal], "cite": ["EARLIER_CLAIM_NEEDS_PERSON"]}
-    if escal:
-        return {"outcome": "Escalate: data predates the extract", "decided_by": "Commercial Finance",
-                "reasons": [c["detail"] for c in escal], "cite": ["PREDATES_DATA_ESCALATE"]}
+                "reasons": [c["detail"] for c in person],
+                "cite": ["EARLIER_CLAIM_NEEDS_PERSON"] + (["PREDATES_DATA_TO_PERSON"] if old_data else [])}
     return {"outcome": "Approve", "decided_by": "Straight through; no value limit applies",
             "reasons": ["Inside the window, invoice matches, quantity within what was invoiced, no earlier claim."],
             "cite": ["NO_VALUE_LIMIT"]}

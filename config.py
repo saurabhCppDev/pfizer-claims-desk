@@ -85,9 +85,9 @@ RULES = {
     "BATCH_DATA_START": {
         "value": date(2023, 10, 1), "status": "policy", "doc": OVERVIEW, "clause": "§5 data dictionary", "page": 3,
         "text": "Batch master covers batches manufactured from Oct 2023. Earlier batches were archived."},
-    "PREDATES_DATA_ESCALATE": {
+    "PREDATES_DATA_TO_PERSON": {
         "value": True, "status": "confirmed", "doc": D58, "clause": "Neha Bansal, 20 Nov", "page": None,
-        "text": "Batches from before the ERP migration were archived. Escalate those claims with "
+        "text": "Batches from before the ERP migration were archived. Send those claims to a person with "
                 "'batch predates the data'; don't reject them."},
     # ---- value and settlement
     "VALUE_AT_PTS": {

@@ -115,8 +115,7 @@ def test_queue_rows_carry_the_tools_verdict_without_flooding_the_logs():
     from agent import obs
     rows = client.get("/api/claims", params={"status": "Pending", "limit": 20, "with_outcome": True},
                       headers={"X-Request-ID": "test-queue"}).json()
-    assert len(rows) == 20 and all(r["outcome"] in {"Approve", "Recommend reject", "Needs a person",
-                                                    "Escalate: data predates the extract"} for r in rows)
+    assert len(rows) == 20 and all(r["outcome"] in {"Approve", "Recommend reject", "Needs a person"} for r in rows)
     lines = obs.recent("test-queue")
     assert not [l for l in lines if l["event"] == "step"]                 # bulk work is quiet
 

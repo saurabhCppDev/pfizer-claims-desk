@@ -245,7 +245,6 @@ dialog h2 { margin: 0 0 10px; font-size: 16px; }
 .st-pass .icon, .st-pass span { color: var(--ok); }
 .st-fail .icon, .st-fail span { color: var(--bad); }
 .st-person .icon, .st-person span { color: var(--warn); }
-.st-escalate .icon, .st-escalate span { color: var(--info); }
 .st-fail { border-color: var(--bad-line); } .st-person { border-color: var(--warn-line); }
 .toast .t .icon { color: inherit; }
 li.empty { list-style: none; }

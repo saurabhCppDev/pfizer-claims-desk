@@ -10,7 +10,7 @@ CASES = [
     ("CLM-2510-04216", "Recommend reject", "window"),            # breakage 21 days after invoice
     ("CLM-2510-04398", "Needs a person", "invoice"),             # no invoice reference
     ("CLM-2605-04488", "Needs a person", "repeat"),              # STK0025 / F2440122, inbox 11-12 Aug
-    ("CLM-2407-03249", "Escalate: data predates the extract", "invoice"),
+    ("CLM-2407-03249", "Needs a person", "invoice"),            # batch and invoice older than the extracts
 ]
 
 
@@ -20,6 +20,14 @@ def test_known_claims(claim_no, outcome, check):
     assert r["decision"]["outcome"] == outcome
     if check:
         assert any(c["check"] == check and c["status"] != "pass" for c in r["checks"])
+
+
+def test_claim_older_than_the_extracts_goes_to_a_person_never_rejected():
+    r = check_claim("CLM-2407-03249")
+    assert r["decision"]["outcome"] == "Needs a person"
+    assert "PREDATES_DATA_TO_PERSON" in [c["rule"] for c in r["decision"]["cite"]]
+    assert {c["check"]: c["status"] for c in r["checks"]} == {"window": "person", "invoice": "person",
+                                                              "quantity": "person", "repeat": "pass"}
 
 
 def test_stk0025_double_claim_is_called_out():

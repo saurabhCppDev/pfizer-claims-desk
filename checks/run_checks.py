@@ -41,7 +41,7 @@ from agent import data as D  # noqa: E402
 from agent.email_graph import check_email  # noqa: E402
 from agent.graph import check_claim, inr  # noqa: E402
 
-PERSON = {"Needs a person", "Escalate: data predates the extract"}
+PERSON = {"Needs a person"}
 
 
 def _text(checks, extra=""):

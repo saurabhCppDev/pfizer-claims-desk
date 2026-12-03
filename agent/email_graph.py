@@ -176,7 +176,7 @@ def _asks(r: dict) -> list[str]:
     """What to ask the stockist for. Internal reasoning stays internal."""
     w, asks = r["as_written"], []
     for c in r["checks"]:
-        if c["status"] not in (R.PERSON, R.ESCALATE):
+        if c["status"] != R.PERSON:
             continue
         if c["check"] == "batch":
             asks.append(f"please re-check the batch number: we could not find '{w['batch_as_written']}'" if w.get("batch_as_written")
